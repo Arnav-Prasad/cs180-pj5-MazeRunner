@@ -22,7 +22,15 @@ Patrollers follow a fixed path, meaning players can avoid them on that path via 
 | 10 | Twist, part 2: integrate BFS Hunter ghost into Level 2 and 3 game loop + full JUnit test suite | run & eyes |
 
 ### Entry 1 — Game Board Creation
-Prompt(s):   Create a new file called Board.java. In it, create a class with no swing imports so a JUnit test can create it directly. The game board as a String[]. Each individual String in this array represents a row, with each individual character representing either a wall ("#"), a pellet ("."), or a player ("P"), also nothing (" "). The class should be to able check if a given cell is a wall, Find where the player starts (the intitial location of "P"), and how many rows/column the grid has. Treat every call to the game board that is invalid (negative or too large indices) as a wall. Do not modify any other files other than the one you are creating.
+Prompt(s):   Create a new file called Board.java. In it, create a class with no swing imports so a JUnit test can create it directly.
+
+The game board as a String[]. Each individual String in this array represents a row, with these character representations:
+wall = "#"
+pellet = "."
+player = "P"
+nothing = " "
+
+The class should be to able check if a given cell is a wall, Find where the player starts (the intitial location of "P"), and how many rows/column the grid has. Treat every call to the game board that is invalid (negative or too large indices) as a wall. Do not modify any other files other than the one you are creating.
 
 Result:      ACCEPTED diff 1; Zoo created the Board class, which is essentially just a 2D representation of the game board, as described by the first prompt.
 
@@ -43,14 +51,14 @@ Use this exact 5x5 test map for all valid-board tests:
 "#####"
 
 Write flat @Test methods that verify ONLY these 8 exact behaviors:
-1. Player start position is row 1, column 1.
-2. Cell (0, 0) and cell (2, 2) are walls.
-3. Cell (1, 1) and cell (3, 3) are NOT walls.
-4. A negative row (-1, 1) or negative column (1, -1) counts as a wall.
-5. A row or column past the board edge (5, 1) or (1, 5) counts as a wall.
-6. Passing a map with no 'P' throws IllegalArgumentException.
-7. Passing a map with two 'P' characters throws IllegalArgumentException.
-8. Passing a map with uneven row lengths throws IllegalArgumentException.
+Player start position is row 1, column 1.
+Cell (0, 0) and cell (2, 2) are walls.
+Cell (1, 1) and cell (3, 3) are NOT walls.
+A negative row (-1, 1) or negative column (1, -1) counts as a wall.
+A row or column past the board edge (5, 1) or (1, 5) counts as a wall.
+Passing a map with no 'P' throws IllegalArgumentException.
+Passing a map with two 'P' characters throws IllegalArgumentException.
+Passing a map with uneven row lengths throws IllegalArgumentException.
 
 Do NOT write any extra tests beyond those 8, and do NOT write tests that only check getters or constants.
 
@@ -63,3 +71,62 @@ ACCEPTED diff 3; Zoo presented three options and I chose this one. Zoo changed t
 Verified by: I ran the JUnit 5 tests and all 8 were successful.
 
 Went wrong:  spec gap
+
+### Entry 3 — Game Board Visual
+Prompt(s):   Read Board.java, GamePanel.java, and Main.java so you use Board's exact constructor and method names. Create Levels.java and edit ONLY Main.java and GamePanel.java, without modifying Board.java or BoardTest.java. In Levels.java (no swing imports), define a public static final String[] LEVEL_1 to be "############"
+"#P.........#"
+"#.###..###.#"
+"#.#......#.#"
+"#...####...#"
+"#...####...#"
+"#.#......#.#"
+"#.###..###.#"
+"#..........#"
+"############". In GamePanel.java, store a Board reference, do NOT store mutable player position in GamePanel. Remove the starter PixelSprite list and draw the board in paintComponent: gray background, medium blue rectangles for walls ('#'), small yellow dots for pellets ('.'), and a distinct light green circle at board.getPlayerStart(). Define the tile size to be 32px, change the panel size to be 32 * board.getColumns() x 32 * board.getRows() In Main.java, set the JFrame title to "MazeRunner" and pass new Board(Levels.LEVEL_1) into GamePanel, call frame.pack() instead of a hardcoded setSize, and keep the window centered.
+Result:      ACCEPTED diff 1. or REJECTED What the diff changed, in 1–2 lines
+Verified by: what I actually did (ran java Main.java, pressed the
+             keys, ran the test, watched the window) and what I saw
+Went wrong:  nothing / scaffold flake / spec gap / knowledge gap /
+             capability limit. What you did next. 
+
+             Look at GamePanel.java, Main.java, Levels.java, and Board.java and familiarize with the method and variable names. Create a new file GameState.java which holds the player's current position and direction. If the cell the player would move into is a wall, do not move at all. Do all of this while ONLY creating GameState.java, do not modify any other files. Do not use any swing imports in GameState.java, use a Direction enum in GameState.java (NORTH, SOUTH, EAST, WEST, NONE), none means no movement. Use accessor and mutator methods to change the direction in GameState. Create getters for player row and column indices. Create a method that moves the player one tick at a time and implement logic checks to ensure moves are legal.
+
+             Create JUnit 5 tests for GameState.java logic. Using the map i provide, make tests to ensure these situations are handled appropriately:
+direction = NONE, check that move returns false and the position does not change
+moving into a free cell (non wall) actually changes the position by only one
+moving into a wall returns false and does not change the position
+the player cannot leave the grid
+setDirection(null) throws
+
+Map:
+"#####"
+"#P..#"
+"#.#.#"
+"#... "
+"#####"
+do not check for anything else
+create only GameStateTest.java and do not modify GameState.java, Board.java or any other file
+
+
+### Entry 3 — Movement on Swing GUI
+Prompt(s):   ONLY edit GamePanel.java.
+
+Initialize GameState in GamePanel at board.getPlayerStart(), and render the player's current position from GameState on the maze grid so movement is visible in the Swing GUI. This means changing the green circle from the Player's start position to their current position.
+
+Handle keyboard input using event listeners (or Key Bindings with focus enabled on GamePanel) mapped as follows:
+W or UP arrow = NORTH
+A or LEFT arrow = WEST
+S or DOWN arrow = SOUTH
+D or RIGHT arrow = EAST
+Any other key = NONE
+On key press: if the pressed key maps to a movement direction (NORTH, SOUTH, EAST, WEST), update the direction in GameState, immediately call move() once so quick taps always move one cell, call repaint(), and restart the 150 ms timer so held keys don't double-step right away. Ignore repeated press events if GameState's current direction already matches that key's direction.
+
+On key release: only set GameState's direction back to NONE if the released key matches the current active direction in GameState (so releasing an old key while holding a newer direction key doesn't stop the player).
+
+Use a single Swing Timer firing every 150 ms. On each timer tick, call move() on GameState and then call repaint().
+
+Result:      ACCEPTED diff1. Added a timer loop in GamePanel.java and KeyListener to gather keyboard inputs for movement. Added logic for direction changes and repainting after each move.
+
+Verified by: I ran Main.java and verified movement on the Swing GUI. Double checked that movement logic holds and movement through walls is not enabled.
+
+Went wrong:  nothing

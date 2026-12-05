@@ -23,6 +23,9 @@ class GamePanel extends JPanel {
     // The delay, in milliseconds, between automatic movement ticks
     private static final int MOVE_DELAY_MS = 150;
 
+    // The height, in pixels, of the score HUD strip at the top of the panel
+    private static final int HUD_HEIGHT = 40;
+
     // The board to be drawn; Board is immutable, so no position state lives here
     private final Board board;
 
@@ -40,10 +43,10 @@ class GamePanel extends JPanel {
         setFocusable(true);
         setBackground(Color.GRAY);
 
-        // Size the panel to exactly fit the board's grid
+        // Size the panel to exactly fit the board's grid plus the HUD strip
         setPreferredSize(new Dimension(
             TILE_SIZE * board.getColumns(),
-            TILE_SIZE * board.getRows()));
+            TILE_SIZE * board.getRows() + HUD_HEIGHT));
 
         // Single timer: on each tick, move one step and redraw
         this.moveTimer = new Timer(MOVE_DELAY_MS, e -> {
@@ -134,11 +137,12 @@ class GamePanel extends JPanel {
             RenderingHints.KEY_ANTIALIASING,
             RenderingHints.VALUE_ANTIALIAS_ON);
 
-        // Draw walls and pellets for every cell
+        // Draw walls, pellets, and special tiles for every cell. The whole
+        // grid is shifted down by HUD_HEIGHT so the HUD strip stays visible.
         for (int row = 0; row < board.getRows(); row++) {
             for (int col = 0; col < board.getColumns(); col++) {
                 int x = col * TILE_SIZE;
-                int y = row * TILE_SIZE;
+                int y = row * TILE_SIZE + HUD_HEIGHT;
                 char cell = board.getCell(row, col);
 
                 if (cell == '#') {
@@ -151,17 +155,124 @@ class GamePanel extends JPanel {
                     int dotOffset = (TILE_SIZE - dotSize) / 2;
                     g2d.setColor(Color.YELLOW);
                     g2d.fillOval(x + dotOffset, y + dotOffset, dotSize, dotSize);
+                } else if (cell == 'K') {
+                    // Gold key, centered in the tile
+                    drawKey(g2d, x, y);
+                } else if (cell == 'E') {
+                    // Locked exit door with a gold padlock
+                    drawLockedDoor(g2d, x, y);
+                } else if (cell == 'e') {
+                    // Unlocked exit door: open dark doorway, no padlock
+                    drawUnlockedDoor(g2d, x, y);
                 }
             }
         }
 
         // Light green circle for the player at its current position
         int playerX = gameState.getPlayerCol() * TILE_SIZE;
-        int playerY = gameState.getPlayerRow() * TILE_SIZE;
+        int playerY = gameState.getPlayerRow() * TILE_SIZE + HUD_HEIGHT;
         int inset = TILE_SIZE / 8;
         g2d.setColor(new Color(144, 238, 144));
         g2d.fillOval(playerX + inset, playerY + inset,
             TILE_SIZE - 2 * inset, TILE_SIZE - 2 * inset);
+
+        // HUD strip across the top of the panel showing the player's score.
+        // Its near-black background contrasts with the blue maze walls.
+        g2d.setColor(new Color(20, 20, 30));
+        g2d.fillRect(0, 0, getWidth(), HUD_HEIGHT);
+        g2d.setColor(Color.WHITE);
+        g2d.setFont(new Font("SansSerif", Font.BOLD, 18));
+        g2d.drawString("Score: " + gameState.getScore(),
+            10, HUD_HEIGHT / 2 + 6);
+    }
+
+    /*
+     * Draws a gold key centered in the tile whose top-left corner is (x, y).
+     * The key consists of a circular ring (the bow) at the top, a straight
+     * rectangular shaft, and two small rectangular teeth extending from the
+     * lower end of the shaft.
+     */
+    private void drawKey(Graphics2D g2d, int x, int y) {
+        g2d.setColor(new Color(255, 215, 0));
+
+        int centerX = x + TILE_SIZE / 2;
+        int centerY = y + TILE_SIZE / 2;
+        int ringSize = 9;
+        int shaftWidth = 4;
+        int shaftLength = 12;
+        int toothW = 4;
+        int toothH = 3;
+        int topY = centerY - (ringSize + shaftLength) / 2;
+
+        // Circular ring at one end of the key
+        Stroke oldStroke = g2d.getStroke();
+        g2d.setStroke(new BasicStroke(2.5f));
+        g2d.drawOval(centerX - ringSize / 2, topY, ringSize, ringSize);
+        g2d.setStroke(oldStroke);
+
+        // Straight shaft extending from the ring
+        int shaftX = centerX - shaftWidth / 2;
+        int shaftY = topY + ringSize - 1;
+        g2d.fillRect(shaftX, shaftY, shaftWidth, shaftLength);
+
+        // Two teeth extending from the shaft's far end
+        int toothX = shaftX + shaftWidth;
+        int bottomToothY = shaftY + shaftLength - toothH;
+        int upperToothY = bottomToothY - toothH - 2;
+        g2d.fillRect(toothX, bottomToothY, toothW, toothH);
+        g2d.fillRect(toothX, upperToothY, toothW, toothH);
+    }
+
+    /*
+     * Draws a locked exit door filling the tile whose top-left corner is
+     * (x, y): a solid brown door face inside a darker door frame, with a
+     * gold padlock centered on the door face.
+     */
+    private void drawLockedDoor(Graphics2D g2d, int x, int y) {
+        Color frameColor = new Color(70, 35, 10);
+        Color doorColor = new Color(139, 69, 19);
+        int frameThickness = 3;
+
+        // Darker frame surrounding the solid brown door
+        g2d.setColor(frameColor);
+        g2d.fillRect(x, y, TILE_SIZE, TILE_SIZE);
+        g2d.setColor(doorColor);
+        g2d.fillRect(x + frameThickness, y + frameThickness,
+            TILE_SIZE - 2 * frameThickness, TILE_SIZE - 2 * frameThickness);
+
+        // Gold padlock centered on the door: shackle loop over a body
+        g2d.setColor(new Color(255, 215, 0));
+        int bodyW = 12;
+        int bodyH = 9;
+        int bodyX = x + (TILE_SIZE - bodyW) / 2;
+        int bodyY = y + TILE_SIZE / 2 - 2;
+        int shackleW = 7;
+        int shackleH = 6;
+        int shackleX = x + (TILE_SIZE - shackleW) / 2;
+        int shackleY = bodyY - shackleH + 2;
+        Stroke oldStroke = g2d.getStroke();
+        g2d.setStroke(new BasicStroke(2.0f));
+        g2d.drawArc(shackleX, shackleY, shackleW, shackleH, 0, 180);
+        g2d.setStroke(oldStroke);
+        g2d.fillRect(bodyX, bodyY, bodyW, bodyH);
+    }
+
+    /*
+     * Draws an unlocked exit door filling the tile whose top-left corner is
+     * (x, y): the same dark frame as the locked door, but with an open,
+     * dark doorway interior and no padlock so it is clearly passable.
+     */
+    private void drawUnlockedDoor(Graphics2D g2d, int x, int y) {
+        Color frameColor = new Color(70, 35, 10);
+        int frameThickness = 3;
+
+        // Same outer frame as the locked door
+        g2d.setColor(frameColor);
+        g2d.fillRect(x, y, TILE_SIZE, TILE_SIZE);
+        // Open doorway: dark interior, no door face and no padlock
+        g2d.setColor(new Color(12, 12, 18));
+        g2d.fillRect(x + frameThickness, y + frameThickness,
+            TILE_SIZE - 2 * frameThickness, TILE_SIZE - 2 * frameThickness);
     }
 
 }
