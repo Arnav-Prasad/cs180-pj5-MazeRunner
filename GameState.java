@@ -9,11 +9,16 @@
  * step into is not a wall. If a move is illegal, the player's position
  * does not change.
  *
+ * After each successful move, the cell the player now occupies is
+ * inspected: pellets add to the score and are cleared, the key is
+ * collected (unlocking any locked exit door), and standing on the
+ * unlocked exit door completes the level.
+ *
  * This class has no dependency on Swing; it operates purely on Board
  * data so it can be unit tested in isolation.
  *
- * @author Purdue CS
- * @version April 10, 2026
+ * @author Arnav Prasad, lab sec 14
+ * @version Dec 5, 2026
  */
 public class GameState {
 
@@ -43,6 +48,15 @@ public class GameState {
     // The direction the player is currently facing (defaults to no movement)
     private Direction direction;
 
+    // The running score: +10 for every pellet collected
+    private int score;
+
+    // Whether the player has collected the key
+    private boolean hasKey;
+
+    // Whether the player has reached the unlocked exit door
+    private boolean levelComplete;
+
     /**
      * Creates a GameState with the player at the given starting position
      * and a direction of {@link Direction#NONE}.
@@ -54,6 +68,9 @@ public class GameState {
         this.playerRow = playerRow;
         this.playerCol = playerCol;
         this.direction = Direction.NONE;
+        this.score = 0;
+        this.hasKey = false;
+        this.levelComplete = false;
     }
 
     /**
@@ -99,6 +116,33 @@ public class GameState {
     }
 
     /**
+     * Gets the current score.
+     *
+     * @return the running point total
+     */
+    public int getScore() {
+        return score;
+    }
+
+    /**
+     * Reports whether the player has collected the key.
+     *
+     * @return true if the key has been collected
+     */
+    public boolean hasKey() {
+        return hasKey;
+    }
+
+    /**
+     * Reports whether the player has reached the unlocked exit door.
+     *
+     * @return true if the level is complete
+     */
+    public boolean isLevelComplete() {
+        return levelComplete;
+    }
+
+    /**
      * Moves the player one tick in the current direction if the move
      * is legal. A move is legal when:
      *   1. The player is facing an actual direction (not NONE), and
@@ -108,7 +152,12 @@ public class GameState {
      * keeps the player inside the grid. If the move is illegal, the
      * player's position is left unchanged.
      *
-     * @param board the board used to check for walls
+     * After a successful move, the cell the player now occupies is
+     * inspected: a pellet adds 10 to the score and is cleared; the key
+     * is collected, clearing its cell and unlocking the exit door; and
+     * standing on an unlocked exit door completes the level.
+     *
+     * @param board the board used to check for walls and to inspect cells
      * @return true if the player moved, false if the move was illegal
      * @throws IllegalArgumentException if board is null
      */
@@ -151,6 +200,20 @@ public class GameState {
         // The move is legal; apply it
         playerRow = targetRow;
         playerCol = targetCol;
+
+        // Inspect the cell the player is now standing on
+        char cell = board.getCell(playerRow, playerCol);
+        if (cell == '.') {
+            score += 10;
+            board.setCell(playerRow, playerCol, ' ');
+        } else if (cell == 'K') {
+            hasKey = true;
+            board.setCell(playerRow, playerCol, ' ');
+            board.unlockExit();
+        } else if (cell == 'e') {
+            levelComplete = true;
+        }
+
         return true;
     }
 }

@@ -11,8 +11,8 @@ import java.awt.event.KeyEvent;
  * the player's current position in paintComponent. A Swing Timer advances
  * the player one cell per tick based on the last key-driven direction.
  *
- * @author Purdue CS
- * @version April 10, 2026
+ * @author Arnav Prasad, lab sec 14
+ * @version Dec 5, 2026
  */
 
 class GamePanel extends JPanel {

@@ -1,7 +1,12 @@
 /**
  * Represents the game board as a grid of characters.
- * Each cell can be a wall (#), pellet (.), player (P), or empty space ( ).
+ * Each cell can be a wall (#), pellet (.), player (P), empty space ( ),
+ * locked exit door (E), unlocked exit door (e), or key (K).
  * Invalid indices (negative or out of bounds) are treated as walls.
+ *
+ * The locked exit door "E" acts as a wall until it is unlocked, at which
+ * point it becomes the walkable "e". The "K" and "E" cells are optional:
+ * a level may be authored without a key or a door.
  *
  * The constructor validates the grid: all rows must be the same length,
  * and exactly one 'P' must be present. The 'P' is replaced with '.' so
@@ -9,7 +14,7 @@
  */
 public class Board {
 
-    private final String[] grid;
+    private final char[][] grid;
     private final int playerRow;
     private final int playerCol;
 
@@ -60,17 +65,13 @@ public class Board {
                 "No player 'P' found in grid");
         }
 
-        // Replace 'P' with '.' so the grid is clean after construction
-        String[] cleaned = new String[grid.length];
+        // Copy into a mutable char[][] and replace 'P' with '.' so the grid
+        // is clean after construction
+        char[][] cleaned = new char[grid.length][];
         for (int r = 0; r < grid.length; r++) {
-            if (r == foundRow) {
-                StringBuilder sb = new StringBuilder(grid[r]);
-                sb.setCharAt(foundCol, '.');
-                cleaned[r] = sb.toString();
-            } else {
-                cleaned[r] = grid[r];
-            }
+            cleaned[r] = grid[r].toCharArray();
         }
+        cleaned[foundRow][foundCol] = ' ';
 
         this.grid = cleaned;
         this.playerRow = foundRow;
@@ -93,7 +94,7 @@ public class Board {
      * @return the column count
      */
     public int getColumns() {
-        return grid[0].length();
+        return grid[0].length;
     }
 
     /**
@@ -108,22 +109,91 @@ public class Board {
         if (row < 0 || row >= grid.length) {
             return '#';
         }
-        if (col < 0 || col >= grid[row].length()) {
+        if (col < 0 || col >= grid[row].length) {
             return '#';
         }
-        return grid[row].charAt(col);
+        return grid[row][col];
+    }
+
+    /**
+     * Changes the contents of the cell at (row, col) to the given value.
+     * For example, this can turn a pellet into empty space ('.' to ' ').
+     *
+     * @param row   the row index
+     * @param col   the column index
+     * @param value the new character to store in the cell
+     * @throws IllegalArgumentException if (row, col) is out of bounds
+     */
+    public void setCell(int row, int col, char value) {
+        if (row < 0 || row >= grid.length
+            || col < 0 || col >= grid[row].length) {
+            throw new IllegalArgumentException(
+                "Cell (" + row + ", " + col + ") is out of bounds");
+        }
+        grid[row][col] = value;
     }
 
     /**
      * Checks whether the cell at (row, col) is a wall.
-     * Invalid positions are treated as walls.
+     * Invalid positions and the locked exit door 'E' are treated as walls;
+     * the unlocked exit door 'e' is walkable.
      *
      * @param row the row index
      * @param col the column index
-     * @return true if the cell is a wall or the position is invalid
+     * @return true if the cell is a wall, a locked door, or the position is invalid
      */
     public boolean isWall(int row, int col) {
-        return getCell(row, col) == '#';
+        char cell = getCell(row, col);
+        return cell == '#' || cell == 'E';
+    }
+
+    /**
+     * Unlocks the exit door by converting the locked door cell 'E' into the
+     * walkable unlocked door cell 'e'. If the board has no locked door, this
+     * method does nothing.
+     */
+    public void unlockExit() {
+        for (int r = 0; r < grid.length; r++) {
+            for (int c = 0; c < grid[r].length; c++) {
+                if (grid[r][c] == 'E') {
+                    grid[r][c] = 'e';
+                    return;
+                }
+            }
+        }
+    }
+
+    /**
+     * Returns the current location of the exit door, whether it is locked ('E')
+     * or unlocked ('e').
+     *
+     * @return an int array {row, col} for the exit door, or null if there is none
+     */
+    public int[] getExitDoorLocation() {
+        for (int r = 0; r < grid.length; r++) {
+            for (int c = 0; c < grid[r].length; c++) {
+                if (grid[r][c] == 'E' || grid[r][c] == 'e') {
+                    return new int[]{r, c};
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Returns the current location of the key ('K') on the board.
+     *
+     * @return an int array {row, col} for the key, or null if there is none
+     */
+    public int[] getKeyLocation() {
+        for (int r = 0; r < grid.length; r++) {
+            for (int c = 0; c < grid[r].length; c++) {
+                if (grid[r][c] == 'K') {
+                    return new int[]{r, c};
+                }
+            }
+        }
+        return null;
     }
 
     /**
