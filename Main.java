@@ -28,14 +28,15 @@ public class Main {
             // Initialize JFrame
             JFrame frame = new JFrame("MazeRunner");
 
-            // Initialize GamePanel to be a dark green
-            GamePanel panel = new GamePanel(Color.decode("#2f7a30"));
+            // Initialize the board and a GamePanel that draws it
+            Board board = new Board(Levels.LEVEL_1);
+            GamePanel panel = new GamePanel(board);
 
             // Set up the frame parameters and make visible
             frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
-            frame.setSize(800, 600);
-            frame.setLocationRelativeTo(null);
             frame.add(panel);
+            frame.pack();
+            frame.setLocationRelativeTo(null);
             frame.setVisible(true);
         });
     }
