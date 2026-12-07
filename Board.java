@@ -1,12 +1,22 @@
+import java.util.ArrayList;
+import java.util.List;
+
 /**
  * Represents the game board as a grid of characters.
  * Each cell can be a wall (#), pellet (.), player (P), empty space ( ),
- * locked exit door (E), unlocked exit door (e), or key (K).
+ * locked exit door (E), unlocked exit door (e), key (K), a horizontal
+ * patroller (X), or a vertical patroller (O).
  * Invalid indices (negative or out of bounds) are treated as walls.
  *
  * The locked exit door "E" acts as a wall until it is unlocked, at which
  * point it becomes the walkable "e". The "K" and "E" cells are optional:
  * a level may be authored without a key or a door.
+ *
+ * The patroller markers "X" and "O" are not real tiles: like the player "P"
+ * they are spawn markers. During construction every "X"/"O" is recorded (so
+ * {@link GameState} can build {@link Enemy} objects from the reported
+ * positions) and then replaced with ordinary empty floor, exactly as "P" is
+ * cleared from the grid.
  *
  * The constructor validates the grid: all rows must be the same length,
  * and exactly one 'P' must be present. The 'P' is replaced with '.' so
@@ -18,6 +28,10 @@ public class Board {
     private final int playerRow;
     private final int playerCol;
 
+    // Enemy spawn positions recorded during construction. Each entry is an
+    // int[3] of the form {row, col, typeChar} where typeChar is 'X' or 'O'.
+    private final List<int[]> enemyPositions;
+
     /**
      * Creates a Board from an array of Strings, where each String represents a row.
      * Validates that all rows have equal length and that exactly one 'P' exists.
@@ -27,6 +41,7 @@ public class Board {
      * @throws IllegalStateException    if there is not exactly one 'P' in the grid
      */
     public Board(String[] grid) {
+        this.enemyPositions = new ArrayList<>();
         if (grid == null || grid.length == 0) {
             throw new IllegalArgumentException("Grid must not be null or empty");
         }
@@ -65,13 +80,27 @@ public class Board {
                 "No player 'P' found in grid");
         }
 
+        // Record every patroller marker ('X'/'O') and later clear it.
+        for (int r = 0; r < grid.length; r++) {
+            for (int c = 0; c < grid[r].length(); c++) {
+                char ch = grid[r].charAt(c);
+                if (ch == 'X' || ch == 'O') {
+                    enemyPositions.add(new int[]{r, c, ch});
+                }
+            }
+        }
+
         // Copy into a mutable char[][] and replace 'P' with '.' so the grid
-        // is clean after construction
+        // is clean after construction. 'X' and 'O' markers are likewise
+        // replaced with ordinary floor so drawing code never sees them.
         char[][] cleaned = new char[grid.length][];
         for (int r = 0; r < grid.length; r++) {
             cleaned[r] = grid[r].toCharArray();
         }
-        cleaned[foundRow][foundCol] = ' ';
+        cleaned[foundRow][foundCol] = '.';
+        for (int[] e : enemyPositions) {
+            cleaned[e[0]][e[1]] = '.';
+        }
 
         this.grid = cleaned;
         this.playerRow = foundRow;
@@ -204,5 +233,22 @@ public class Board {
      */
     public int[] getPlayerStart() {
         return new int[]{playerRow, playerCol};
+    }
+
+    /**
+     * Reports the spawn positions and types of every patroller enemy that was
+     * authored in the level. Each entry is an {@code int[3]} of the form
+     * {@code {row, col, typeChar}}, where {@code typeChar} is the character
+     * code for 'X' (horizontal patroller) or 'O' (vertical patroller).
+     *
+     * <p>These positions are captured during construction; the 'X'/'O'
+     * markers themselves are replaced with empty floor so the grid never
+     * shows a stale enemy character. GameState calls this to build its
+     * Enemy objects.
+     *
+     * @return the list of enemy spawn descriptors (never null)
+     */
+    public List<int[]> getEnemyPositions() {
+        return enemyPositions;
     }
 }
