@@ -44,6 +44,12 @@ public class Enemy {
     private int dRow;
     private int dCol;
 
+    // The two-frame leg animation cycle (0 or 1). It advances only when the
+    // enemy actually changes cells (inside move), so when the enemy is frozen
+    // during the post-collision respawn pause, move() is not called and the
+    // legs naturally stay on the same frame, pausing the walk cycle.
+    private int legFrame;
+
     /**
      * Creates an enemy of the given type at the given starting position.
      * A horizontal ('X') enemy travels along its row; a vertical ('O') enemy
@@ -99,6 +105,11 @@ public class Enemy {
         }
         row = nextRow;
         col = nextCol;
+        // The wolf changed cells this tick, so advance the two-frame walk
+        // cycle. This is intentionally inside move(): while GameState freezes
+        // enemies (post-collision respawn pause) move() is not called, so the
+        // legs stay on the current frame and the animation is paused too.
+        legFrame = 1 - legFrame;
     }
 
     /**
@@ -117,6 +128,9 @@ public class Enemy {
             this.dRow = 1;
             this.dCol = 0;
         }
+        // Restart the walk cycle so a respawned wolf begins on the first leg
+        // frame, consistent with a freshly constructed enemy.
+        this.legFrame = 0;
     }
 
     /**
@@ -126,6 +140,39 @@ public class Enemy {
      */
     public char getType() {
         return type;
+    }
+
+    /**
+     * Gets the enemy's current per-step row direction.
+     * A horizontal patroller reports 0 (it changes columns), while a vertical
+     * patroller reports 1 or -1 depending on which way along its column it is
+     * currently moving.
+     *
+     * @return -1, 0, or 1 for the row direction
+     */
+    public int getDirRow() {
+        return dRow;
+    }
+
+    /**
+     * Gets the enemy's current per-step column direction.
+     * A vertical patroller reports 0 (it changes rows), while a horizontal
+     * patroller reports 1 (moving right/east) or -1 (moving left/west)
+     * depending on which way along its row it is currently moving.
+     *
+     * @return -1, 0, or 1 for the column direction
+     */
+    public int getDirCol() {
+        return dCol;
+    }
+
+    /**
+     * Gets the current leg animation frame of the walk cycle.
+     *
+     * @return 0 or 1, the two-frame leg cycle used for the walk animation
+     */
+    public int getLegFrame() {
+        return legFrame;
     }
 
     /**

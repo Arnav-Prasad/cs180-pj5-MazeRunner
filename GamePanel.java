@@ -2,6 +2,7 @@ import javax.swing.*;
 import java.awt.*;
 import java.awt.event.KeyAdapter;
 import java.awt.event.KeyEvent;
+import java.awt.geom.AffineTransform;
 
 /**
  * GamePanel class
@@ -41,7 +42,6 @@ class GamePanel extends JPanel {
         int[] start = board.getPlayerStart();
         this.gameState = new GameState(start[0], start[1]);
         setFocusable(true);
-        setBackground(Color.GRAY);
 
         // Size the panel to exactly fit the board's grid plus the HUD strip
         setPreferredSize(new Dimension(
@@ -145,6 +145,14 @@ class GamePanel extends JPanel {
                 int y = row * TILE_SIZE + HUD_HEIGHT;
                 char cell = board.getCell(row, col);
 
+                // Paint a light purple floor under every tile first, so
+                // the background shows through on walkable cells (' ', '.',
+                // 'K', and the cells where an 'X'/'O' wolf or the player is
+                // drawn). Walls and doors below fill the whole cell and
+                // overpaint this base, so they stay unchanged.
+                g2d.setColor(new Color(180, 145, 200));
+                g2d.fillRect(x, y, TILE_SIZE, TILE_SIZE);
+
                 if (cell == '#') {
                     // Medium blue rectangle for a wall
                     g2d.setColor(new Color(0, 0, 205));
@@ -176,14 +184,154 @@ class GamePanel extends JPanel {
         g2d.fillOval(playerX + inset, playerY + inset,
             TILE_SIZE - 2 * inset, TILE_SIZE - 2 * inset);
 
-        // HUD strip across the top of the panel showing the player's score.
+        // Draw every patrolling enemy as a wolf. Horizontal ('X') wolves face
+        // the direction they are moving (dCol: -1 left, +1 right); vertical
+        // ('O') wolves always face right. The leg frame drives the two-frame
+        // walk animation and is frozen while the enemy is paused.
+        for (Enemy enemy : gameState.getEnemies()) {
+            int ex = enemy.getCol() * TILE_SIZE;
+            int ey = enemy.getRow() * TILE_SIZE + HUD_HEIGHT;
+            boolean facingLeft = enemy.getType() == Enemy.HORIZONTAL
+                && enemy.getDirCol() < 0;
+            drawWolf(g2d, ex, ey, facingLeft, enemy.getLegFrame());
+        }
+
+        // HUD strip across the top of the panel showing the lives and score.
         // Its near-black background contrasts with the blue maze walls.
         g2d.setColor(new Color(20, 20, 30));
         g2d.fillRect(0, 0, getWidth(), HUD_HEIGHT);
-        g2d.setColor(Color.WHITE);
         g2d.setFont(new Font("SansSerif", Font.BOLD, 18));
-        g2d.drawString("Score: " + gameState.getScore(),
-            10, HUD_HEIGHT / 2 + 6);
+        int textBaseline = HUD_HEIGHT / 2 + 6;
+
+        // Life count to the LEFT of the score: a red heart, then "Lives left: N".
+        int heartSize = 16;
+        int heartY = HUD_HEIGHT / 2 - heartSize / 2;
+        drawHeart(g2d, 10, heartY, heartSize);
+        String livesText = "Lives left: " + gameState.getLives();
+        int livesTextX = 10 + heartSize + 6;
+        g2d.setColor(Color.WHITE);
+        g2d.drawString(livesText, livesTextX, textBaseline);
+
+        // Score sits to the right of the life count, using its string width.
+        FontMetrics fm = g2d.getFontMetrics();
+        int scoreX = livesTextX + fm.stringWidth(livesText) + 24;
+        g2d.drawString("Score: " + gameState.getScore(), scoreX, textBaseline);
+
+        // Full-frame "Game Over" overlay while the game-over flag is set.
+        if (gameState.isGameOver()) {
+            drawGameOver(g2d);
+        }
+    }
+
+    /*
+     * Draws a red heart filling roughly the (size x size) box whose top-left
+     * corner is (x, y): two overlapping circles form the lobes and a downward
+     * triangle forms the point.
+     */
+    private void drawHeart(Graphics2D g2d, int x, int y, int size) {
+        g2d.setColor(Color.RED);
+        int half = size / 2;
+        // Two round lobes across the top
+        g2d.fillOval(x, y, half + 1, half + 1);
+        g2d.fillOval(x + half - 1, y, half + 1, half + 1);
+        // Triangular point at the bottom
+        Polygon point = new Polygon(
+            new int[]{x, x + size, x + size / 2},
+            new int[]{y + half, y + half, y + size}, 3);
+        g2d.fillPolygon(point);
+    }
+
+    /*
+     * Draws a temporary full-frame "Game Over" message: a semi-transparent
+     * dark wash covering the whole panel with large centered text.
+     */
+    private void drawGameOver(Graphics2D g2d) {
+        int w = getWidth();
+        int h = getHeight();
+        // Translucent dark wash over the entire frame
+        g2d.setColor(new Color(0, 0, 0, 180));
+        g2d.fillRect(0, 0, w, h);
+
+        g2d.setColor(Color.RED);
+        g2d.setFont(new Font("SansSerif", Font.BOLD, 48));
+        FontMetrics fm = g2d.getFontMetrics();
+        String msg = "Game Over";
+        int textX = (w - fm.stringWidth(msg)) / 2;
+        int textY = (h - fm.getHeight()) / 2 + fm.getAscent();
+        g2d.drawString(msg, textX, textY);
+    }
+
+    /*
+     * Draws a wolf centered in the tile whose top-left corner is (x, y).
+     * The wolf is always composed facing RIGHT (head and ears on the right,
+     * tail on the left); when facingLeft is true the whole drawing is mirrored
+     * horizontally about the tile's center so it faces left. legFrame (0 or 1)
+     * selects one of two poses for the four legs, producing a walk cycle. The
+     * frame only changes when the wolf moves cells, so it stays still while the
+     * enemy is paused after a respawn.
+     */
+    private void drawWolf(Graphics2D g2d, int x, int y,
+                          boolean facingLeft, int legFrame) {
+        // Mirror about the tile center for a left-facing wolf; restore after.
+        AffineTransform original = g2d.getTransform();
+        if (facingLeft) {
+            double cx = x + TILE_SIZE / 2.0;
+            g2d.translate(cx, 0);
+            g2d.scale(-1, 1);
+            g2d.translate(-cx, 0);
+        }
+
+        Color gray = Color.GRAY;
+
+        // Tail: gray blob at the back (left) end of the body
+        g2d.setColor(gray);
+        g2d.fillOval(x + 2, y + 13, 7, 5);
+
+        // Body: gray oval
+        g2d.setColor(gray);
+        g2d.fillOval(x + 5, y + 11, 20, 12);
+
+        // Four legs: short gray rectangles. The two front legs and two back
+        // legs slide in opposite directions each frame to animate the walk.
+        int shift = (legFrame == 0) ? -2 : 2;
+        int legY = y + 21;
+        int legW = 3;
+        int legH = 7;
+        g2d.setColor(gray);
+        g2d.fillRect(x + 8 - shift, legY, legW, legH);
+        g2d.fillRect(x + 12 - shift, legY, legW, legH);
+        g2d.fillRect(x + 16 + shift, legY, legW, legH);
+        g2d.fillRect(x + 20 + shift, legY, legW, legH);
+
+        // Head: gray circle at the front (right) end, raised above the body
+        g2d.setColor(gray);
+        g2d.fillOval(x + 20, y + 5, 11, 11);
+
+        // Ears: pink triangles with a gray frame, on top of the head
+        Polygon ear1 = new Polygon(
+            new int[]{x + 21, x + 23, x + 25},
+            new int[]{y + 7, y + 2, y + 7}, 3);
+        Polygon ear2 = new Polygon(
+            new int[]{x + 25, x + 27, x + 29},
+            new int[]{y + 7, y + 2, y + 7}, 3);
+        g2d.setColor(Color.PINK);
+        g2d.fillPolygon(ear1);
+        g2d.fillPolygon(ear2);
+        Stroke oldStroke = g2d.getStroke();
+        g2d.setColor(gray);
+        g2d.setStroke(new BasicStroke(1.2f));
+        g2d.drawPolygon(ear1);
+        g2d.drawPolygon(ear2);
+        g2d.setStroke(oldStroke);
+
+        // Eyes: pure black dots near the front of the head
+        g2d.setColor(Color.BLACK);
+        g2d.fillOval(x + 24, y + 9, 2, 2);
+        g2d.fillOval(x + 27, y + 9, 2, 2);
+
+        if (facingLeft) {
+            g2d.setTransform(original);
+        }
     }
 
     /*
