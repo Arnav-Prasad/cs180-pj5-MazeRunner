@@ -83,6 +83,22 @@ class GamePanel extends JPanel {
     // while PLAYING, where there is no button.
     private Rectangle activeButtonRect;
 
+    // The horizontal direction the player sprite faces (true = left, false =
+    // right). It mirrors the wolf's facingLeft flag. EAST and vertical movement
+    // face right; WEST faces left. Vertical movement keeps the last horizontal
+    // facing, defaulting to right (EAST) when there has not been one yet.
+    private boolean playerFacingLeft;
+
+    // The two-frame leg animation cycle (0 or 1) for the player's walk. It
+    // advances only when the player actually changes cells (move returns true),
+    // so the legs stay frozen while the player is idle or blocked.
+    private int playerLegFrame;
+
+    // The two-frame eye cycle (0 or 1) for the player: 0 = open, 1 = closed.
+    // Like the legs it advances only on a successful move, producing a blink
+    // synchronized with the walk.
+    private int playerEyeFrame;
+
     public GamePanel(Board board) {
         this.board = board;
         // Seed the player's live position from the board's start marker
@@ -241,6 +257,7 @@ class GamePanel extends JPanel {
         // Re-seed the per-level state (start position, key, enemies, flags,
         // and the level-1 wolf move interval) through the load method.
         this.gameState.loadNextLevel(board, currentLevel);
+        resetPlayerSprite();
         this.screen = Screen.PLAYING;
         this.activeButtonRect = null;
         moveTimer.restart();
@@ -266,6 +283,7 @@ class GamePanel extends JPanel {
         this.board = new Board(layout);
         this.currentLevel = newLevel;
         this.gameState.loadNextLevel(board, newLevel);
+        resetPlayerSprite();
         this.screen = Screen.PLAYING;
         this.activeButtonRect = null;
         moveTimer.restart();
@@ -301,13 +319,51 @@ class GamePanel extends JPanel {
     }
 
     /*
+     * Restores the player sprite's animation and facing to a fresh state:
+     * facing right (EAST), the first leg frame, and open eyes. Called whenever
+     * a level starts or advances so the new level's player begins cleanly.
+     */
+    private void resetPlayerSprite() {
+        this.playerFacingLeft = false;
+        this.playerLegFrame = 0;
+        this.playerEyeFrame = 0;
+    }
+
+    /*
+     * Updates the player's facing and walk/blink animation after a tick.
+     *
+     * Facing: WEST turns the sprite left and EAST turns it right. NORTH and
+     * SOUTH do not change facing, so the sprite keeps its last horizontal
+     * facing and defaults to EAST (right) when none has been set yet.
+     *
+     * Animation: only when the player actually changed cells (moved is true,
+     * i.e. {@link GameState#move(Board)} returned true) do the legs swap
+     * frames and the eyes toggle between open and closed, exactly as the
+     * wolves advance their leg cycle only on a real step. Idle or blocked
+     * ticks leave both frames frozen.
+     */
+    private void updatePlayerAnimation(boolean moved) {
+        GameState.Direction dir = gameState.getDirection();
+        if (dir == GameState.Direction.WEST) {
+            playerFacingLeft = true;
+        } else if (dir == GameState.Direction.EAST) {
+            playerFacingLeft = false;
+        }
+        if (moved) {
+            playerLegFrame = 1 - playerLegFrame;
+            playerEyeFrame = 1 - playerEyeFrame;
+        }
+    }
+
+    /*
      * Advances the game by one tick and repaints, then checks for the
      * screen transitions: reaching the open exit on the final level shows
      * the victory screen, completing an earlier level advances to the next
      * level, and running out of lives shows the game-over screen.
      */
     private void advanceTick() {
-        gameState.move(board);
+        boolean moved = gameState.move(board);
+        updatePlayerAnimation(moved);
         if (gameState.isVictory()) {
             screen = Screen.VICTORY;
         } else if (gameState.isLevelComplete()) {
@@ -464,13 +520,14 @@ class GamePanel extends JPanel {
             }
         }
 
-        // Light green circle for the player at its current position
+        // The player character at its current position, facing the direction of
+        // its last horizontal movement. The leg frame drives the two-frame walk
+        // animation and the eye frame toggles open/closed, both frozen while the
+        // player is idle or blocked.
         int playerX = gameState.getPlayerCol() * TILE_SIZE;
         int playerY = gameState.getPlayerRow() * TILE_SIZE + HUD_HEIGHT;
-        int inset = TILE_SIZE / 8;
-        g2d.setColor(new Color(144, 238, 144));
-        g2d.fillOval(playerX + inset, playerY + inset,
-            TILE_SIZE - 2 * inset, TILE_SIZE - 2 * inset);
+        drawPlayer(g2d, playerX, playerY, playerFacingLeft,
+            playerLegFrame, playerEyeFrame);
 
         // Draw every patrolling enemy as a wolf. Horizontal ('X') wolves face
         // the direction they are moving (dCol: -1 left, +1 right); vertical
@@ -558,6 +615,91 @@ class GamePanel extends JPanel {
             new int[]{x, x + size, x + size / 2},
             new int[]{y + half, y + half, y + size}, 3);
         g2d.fillPolygon(point);
+    }
+
+    /*
+     * Draws the player character inside the tile whose top-left corner is
+     * (x, y). The figure is always composed facing RIGHT (the exposed pec and
+     * the front arm on the right side); when facingLeft is true the whole
+     * drawing is mirrored horizontally about the tile's center so it faces
+     * left, mirroring the approach used by {@link #drawWolf}.
+     *
+     * The character is a robed figure: a circular tan face topped with small
+     * brown hair and two black eyes (no mouth, eyebrows, or ears), a light-brown
+     * robe over a rectangular torso, and bare tan arms and legs. The robe slips
+     * off the front pec (drawn as an exposed tan patch) while covering the rest
+     * of the torso, and its hem sits just above the knees so the lower legs show.
+     * A couple of black spots are scattered over the robe. legFrame (0 or 1)
+     * selects one of two leg poses for the walk cycle, and eyeFrame (0 or 1)
+     * opens or closes the eyes so a blink is synchronized with each step.
+     */
+    private void drawPlayer(Graphics2D g2d, int x, int y,
+                            boolean facingLeft, int legFrame, int eyeFrame) {
+        // Mirror about the tile center for a left-facing player; restore after.
+        AffineTransform original = g2d.getTransform();
+        if (facingLeft) {
+            double cx = x + TILE_SIZE / 2.0;
+            g2d.translate(cx, 0);
+            g2d.scale(-1, 1);
+            g2d.translate(-cx, 0);
+        }
+
+        Color skin = new Color(243, 222, 184);   // light tan
+        Color robe = new Color(176, 141, 87);     // light brown
+        Color hair = new Color(92, 64, 35);       // small brown hair
+
+        // Legs: small tan rectangles below the robe hem (above the knees). The
+        // two legs slide in opposite directions each frame to animate the walk.
+        int shift = (legFrame == 0) ? -2 : 2;
+        int legW = 4;
+        int legH = 7;
+        int legTop = y + 25;
+        g2d.setColor(skin);
+        g2d.fillRect(x + 11 + shift, legTop, legW, legH);
+        g2d.fillRect(x + 18 - shift, legTop, legW, legH);
+
+        // Body/robe: a light-brown rectangle over the torso, its hem reaching
+        // just above the knees.
+        g2d.setColor(robe);
+        g2d.fillRect(x + 9, y + 14, 14, 13);
+
+        // Exposed pec: the robe is slipped off the front shoulder, so paint a
+        // small tan patch over the robe there (the rest stays covered).
+        g2d.setColor(skin);
+        g2d.fillOval(x + 17, y + 13, 7, 7);
+
+        // Robe spots: a couple of black dots distributed over the fabric.
+        g2d.setColor(Color.BLACK);
+        g2d.fillOval(x + 12, y + 18, 2, 2);
+        g2d.fillOval(x + 15, y + 23, 2, 2);
+        g2d.fillOval(x + 11, y + 24, 2, 2);
+
+        // Arms: small bare tan rectangles along each side of the torso (no
+        // clothing over the robe).
+        g2d.setColor(skin);
+        g2d.fillRect(x + 6, y + 16, 3, 8);
+        g2d.fillRect(x + 23, y + 16, 3, 8);
+
+        // Head: a circular tan face at the top.
+        g2d.setColor(skin);
+        g2d.fillOval(x + 9, y + 2, 14, 14);
+
+        // Hair: a small brown cap with a flat top edge across the crown of the
+        // head (slightly rounded corners rather than a dome).
+        g2d.setColor(hair);
+        g2d.fillRoundRect(x + 9, y + 1, 14, 7, 6, 6);
+
+        // Eyes: two black dots near the front (right) of the face when open
+        // (eyeFrame 0). On a blink (eyeFrame 1) they disappear entirely.
+        if (eyeFrame == 0) {
+            g2d.setColor(Color.BLACK);
+            g2d.fillOval(x + 17, y + 8, 2, 2);
+            g2d.fillOval(x + 20, y + 8, 2, 2);
+        }
+
+        if (facingLeft) {
+            g2d.setTransform(original);
+        }
     }
 
     /*
