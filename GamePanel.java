@@ -2,21 +2,51 @@ import javax.swing.*;
 import java.awt.*;
 import java.awt.event.KeyAdapter;
 import java.awt.event.KeyEvent;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
 import java.awt.geom.AffineTransform;
 
 /**
  * GamePanel class
- * A class that extends JPanel and draws a Board maze.
- * The panel stores an immutable Board reference plus a mutable GameState
- * holding the player's current position, and renders walls, pellets, and
- * the player's current position in paintComponent. A Swing Timer advances
- * the player one cell per tick based on the last key-driven direction.
+ * A class that extends JPanel and drives the whole game through a small
+ * set of screens: TITLE, PLAYING, VICTORY, and GAME_OVER.
+ *
+ * The panel stores the current Board plus a mutable GameState holding the
+ * player's position, and renders walls, pellets, enemies, and the player in
+ * paintComponent while the PLAYING screen is active. A Swing Timer advances
+ * the player one cell per tick based on the last key-driven direction, but
+ * the tick only runs while the PLAYING screen is showing; the TITLE,
+ * VICTORY, and GAME_OVER screens render full-screen layouts instead and
+ * ignore movement keys.
+ *
+ * The screens use no JButton components (which would steal keyboard focus
+ * from the panel): their buttons are painted as rounded rectangles in
+ * paintComponent, and a MouseListener tests whether a click landed inside
+ * the active button's Rectangle. Pressing R restarts the level on every
+ * screen.
  *
  * @author Arnav Prasad, lab sec 14
- * @version Dec 5, 2026
+ * @version Dec 8, 2026
  */
 
 class GamePanel extends JPanel {
+
+    /**
+     * The high-level screens the panel can display. TITLE shows the game
+     * name and a Start button, PLAYING runs the game loop, and VICTORY and
+     * GAME_OVER show a full-screen end layout with the final score and a
+     * Back to Title button.
+     */
+    private enum Screen {
+        /** The startup screen with the Start Level 1 button. */
+        TITLE,
+        /** The active maze/game loop. */
+        PLAYING,
+        /** Full-screen win layout shown when the player reaches the exit. */
+        VICTORY,
+        /** Full-screen lose layout shown when the lives run out. */
+        GAME_OVER
+    }
 
     // The size, in pixels, of a single board tile
     private static final int TILE_SIZE = 32;
@@ -27,20 +57,38 @@ class GamePanel extends JPanel {
     // The height, in pixels, of the score HUD strip at the top of the panel
     private static final int HUD_HEIGHT = 40;
 
-    // The board to be drawn; Board is immutable, so no position state lives here
-    private final Board board;
+    // The width, in pixels, of the painted buttons on the non-playing screens
+    private static final int BUTTON_WIDTH = 220;
+
+    // The height, in pixels, of the painted buttons on the non-playing screens
+    private static final int BUTTON_HEIGHT = 50;
+
+    // The board to be drawn; replaced with a fresh LEVEL_1 board on each start
+    private Board board;
 
     // The mutable player state: current position and facing direction
-    private final GameState gameState;
+    private GameState gameState;
 
-    // A single timer that advances the player one cell per tick
+    // A single timer that advances the player one cell per tick while PLAYING
     private final Timer moveTimer;
+
+    // The screen currently being displayed; the game starts on the title
+    private Screen screen;
+
+    // The 1-based number of the level currently being played
+    private int currentLevel;
+
+    // The rectangle of the clickable button for the active screen, recorded
+    // during painting so the MouseListener can hit-test against it. Null
+    // while PLAYING, where there is no button.
+    private Rectangle activeButtonRect;
 
     public GamePanel(Board board) {
         this.board = board;
         // Seed the player's live position from the board's start marker
         int[] start = board.getPlayerStart();
         this.gameState = new GameState(start[0], start[1]);
+        this.screen = Screen.TITLE;
         setFocusable(true);
 
         // Size the panel to exactly fit the board's grid plus the HUD strip
@@ -48,10 +96,12 @@ class GamePanel extends JPanel {
             TILE_SIZE * board.getColumns(),
             TILE_SIZE * board.getRows() + HUD_HEIGHT));
 
-        // Single timer: on each tick, move one step and redraw
+        // Single timer: on each tick, move one step and redraw, but only
+        // while the PLAYING screen is showing.
         this.moveTimer = new Timer(MOVE_DELAY_MS, e -> {
-            gameState.move(board);
-            repaint();
+            if (screen == Screen.PLAYING) {
+                advanceTick();
+            }
         });
         moveTimer.start();
 
@@ -66,6 +116,16 @@ class GamePanel extends JPanel {
             @Override
             public void keyReleased(KeyEvent e) {
                 handleKeyRelease(e.getKeyCode());
+            }
+        });
+
+        // Mouse handling for the painted buttons. No JButton components are
+        // used anywhere so the panel never loses keyboard focus; clicks are
+        // hit-tested against the active button's rectangle instead.
+        addMouseListener(new MouseAdapter() {
+            @Override
+            public void mouseClicked(MouseEvent e) {
+                handleClick(e.getPoint());
             }
         });
     }
@@ -95,12 +155,32 @@ class GamePanel extends JPanel {
     }
 
     /*
-     * Handles a key press. If the key maps to a movement direction and that
-     * direction is not already active, set it, take one immediate step,
-     * repaint, and restart the timer so a held key does not double-step.
-     * Auto-repeat presses of the already-active direction are ignored.
+     * Handles a key press. R works on every screen: it returns to the title
+     * screen from the end screens, and (re)starts Level 1 otherwise. Movement
+     * keys are ignored unless the PLAYING screen is showing; there, if the
+     * key maps to a movement direction that is not already active, set it,
+     * take one immediate step, and restart the timer so a held key does not
+     * double-step. Auto-repeat presses of the already-active direction are
+     * ignored.
      */
     private void handleKeyPress(int keyCode) {
+        if (keyCode == KeyEvent.VK_R) {
+            if (screen == Screen.VICTORY || screen == Screen.GAME_OVER) {
+                backToTitle();
+            } else {
+                startGame();
+            }
+            return;
+        }
+        if (screen != Screen.PLAYING) {
+            return;
+        }
+        // N skips the current level without reaching the exit. On the final
+        // level it shows the victory screen; otherwise it advances one level.
+        if (keyCode == KeyEvent.VK_N) {
+            skipCurrentLevel();
+            return;
+        }
         GameState.Direction dir = directionFor(keyCode);
         if (dir == GameState.Direction.NONE) {
             return;
@@ -110,8 +190,7 @@ class GamePanel extends JPanel {
             return;
         }
         gameState.setDirection(dir);
-        gameState.move(board);
-        repaint();
+        advanceTick();
         moveTimer.restart();
     }
 
@@ -119,15 +198,129 @@ class GamePanel extends JPanel {
      * Handles a key release. Only clear the direction back to NONE when the
      * released key is the one currently driving movement, so releasing an
      * older key while holding a newer direction does not stop the player.
+     * Releases are ignored on every screen except PLAYING.
      */
     private void handleKeyRelease(int keyCode) {
+        if (screen != Screen.PLAYING) {
+            return;
+        }
         GameState.Direction dir = directionFor(keyCode);
         if (gameState.getDirection() == dir) {
             gameState.setDirection(GameState.Direction.NONE);
         }
     }
 
-    // Method that draws the board every time repaint is called
+    /*
+     * Handles a mouse click. If the click landed inside the active screen's
+     * painted button, activate that button: Start Level 1 begins the game,
+     * and Back to Title returns to the title screen. Either action re-claims
+     * keyboard focus for the panel.
+     */
+    private void handleClick(Point p) {
+        if (activeButtonRect == null || !activeButtonRect.contains(p)) {
+            return;
+        }
+        if (screen == Screen.TITLE) {
+            startGame();
+        } else if (screen == Screen.VICTORY || screen == Screen.GAME_OVER) {
+            backToTitle();
+        }
+    }
+
+    /*
+     * Starts (or restarts) Level 1 from scratch: a new GameState (a fresh
+     * score and lives), the LEVEL_1 board loaded through
+     * {@link GameState#loadNextLevel(Board, int)}, the PLAYING screen, a
+     * fresh timer cycle, and keyboard focus back on the panel.
+     */
+    private void startGame() {
+        this.board = new Board(Levels.LEVEL_1);
+        int[] start = board.getPlayerStart();
+        this.gameState = new GameState(start[0], start[1]);
+        this.currentLevel = 1;
+        // Re-seed the per-level state (start position, key, enemies, flags,
+        // and the level-1 wolf move interval) through the load method.
+        this.gameState.loadNextLevel(board, currentLevel);
+        this.screen = Screen.PLAYING;
+        this.activeButtonRect = null;
+        moveTimer.restart();
+        requestFocusInWindow();
+        repaint();
+    }
+
+    /*
+     * Loads and begins the level numbered newLevel: builds the matching board,
+     * resets the player's start position, key, enemies, and the level-complete
+     * flag via GameState.loadNextLevel while preserving score and lives, then
+     * shows the PLAYING screen with a fresh timer cycle.
+     */
+    private void advanceToLevel(int newLevel) {
+        String[] layout;
+        if (newLevel == 2) {
+            layout = Levels.LEVEL_2;
+        } else if (newLevel == 3) {
+            layout = Levels.LEVEL_3;
+        } else {
+            layout = Levels.LEVEL_1;
+        }
+        this.board = new Board(layout);
+        this.currentLevel = newLevel;
+        this.gameState.loadNextLevel(board, newLevel);
+        this.screen = Screen.PLAYING;
+        this.activeButtonRect = null;
+        moveTimer.restart();
+        requestFocusInWindow();
+        repaint();
+    }
+
+    /*
+     * Skips the current level (the N keybind) without standing on its exit.
+     * On the final level this shows the victory screen; on earlier levels it
+     * advances to the next level, keeping the score and lives.
+     */
+    private void skipCurrentLevel() {
+        if (currentLevel >= 3) {
+            screen = Screen.VICTORY;
+            activeButtonRect = null;
+            requestFocusInWindow();
+            repaint();
+        } else {
+            advanceToLevel(currentLevel + 1);
+        }
+    }
+
+    /*
+     * Returns to the title screen and re-claims keyboard focus so the panel
+     * is ready when the next game starts.
+     */
+    private void backToTitle() {
+        this.screen = Screen.TITLE;
+        this.activeButtonRect = null;
+        requestFocusInWindow();
+        repaint();
+    }
+
+    /*
+     * Advances the game by one tick and repaints, then checks for the
+     * screen transitions: reaching the open exit on the final level shows
+     * the victory screen, completing an earlier level advances to the next
+     * level, and running out of lives shows the game-over screen.
+     */
+    private void advanceTick() {
+        gameState.move(board);
+        if (gameState.isVictory()) {
+            screen = Screen.VICTORY;
+        } else if (gameState.isLevelComplete()) {
+            // Reaching the exit on a non-final level continues the game.
+            advanceToLevel(currentLevel + 1);
+            return;
+        } else if (gameState.getLives() <= 0) {
+            screen = Screen.GAME_OVER;
+        }
+        repaint();
+    }
+
+    // Method that draws the active screen every time repaint is called
     protected void paintComponent(Graphics g) {
         // This super call is required! It fills the gray background.
         super.paintComponent(g);
@@ -136,6 +329,101 @@ class GamePanel extends JPanel {
         g2d.setRenderingHint(
             RenderingHints.KEY_ANTIALIASING,
             RenderingHints.VALUE_ANTIALIAS_ON);
+
+        switch (screen) {
+            case TITLE:
+                paintTitle(g2d);
+                break;
+            case PLAYING:
+                paintPlaying(g2d);
+                break;
+            case VICTORY:
+                paintEndScreen(g2d, "YOU WIN", new Color(80, 220, 120));
+                break;
+            case GAME_OVER:
+                paintEndScreen(g2d, "GAME OVER", Color.RED);
+                break;
+            default:
+                break;
+        }
+    }
+
+    /*
+     * Paints the title screen: a dark background, the game name at the top,
+     * the goal and controls lines, and a centered clickable
+     * "Start Level 1" button.
+     */
+    private void paintTitle(Graphics2D g2d) {
+        int w = getWidth();
+        int h = getHeight();
+        // Dark background covering the whole panel
+        g2d.setColor(new Color(20, 20, 30));
+        g2d.fillRect(0, 0, w, h);
+
+        // Game name near the top
+        g2d.setColor(Color.WHITE);
+        g2d.setFont(new Font("SansSerif", Font.BOLD, 44));
+        drawCenteredString(g2d, "Maze Runner", w / 2, h / 4);
+
+        // Goal line under the name
+        g2d.setFont(new Font("SansSerif", Font.PLAIN, 15));
+        drawCenteredString(g2d,
+            "Grab the key, unlock the exit, avoid the enemies",
+            w / 2, h / 4 + 36);
+
+        // Controls line: R works on every screen
+        g2d.setColor(new Color(200, 200, 200));
+        drawCenteredString(g2d,
+            "Move: Arrow Keys or WASD | Restart: R | Skip Level: N",
+            w / 2, h / 4 + 64);
+
+        // Centered clickable Start button
+        Rectangle button = new Rectangle(
+            (w - BUTTON_WIDTH) / 2, h / 2 + 10,
+            BUTTON_WIDTH, BUTTON_HEIGHT);
+        drawButton(g2d, button, "Start Level 1");
+        activeButtonRect = button;
+    }
+
+    /*
+     * Paints the end screens (victory and game over share this layout): a
+     * full-screen dark background, the large centered message, the final
+     * score underneath, and a clickable "Back to Title" button.
+     */
+    private void paintEndScreen(Graphics2D g2d, String message,
+                                Color messageColor) {
+        int w = getWidth();
+        int h = getHeight();
+        // Dark background covering the whole panel
+        g2d.setColor(new Color(20, 20, 30));
+        g2d.fillRect(0, 0, w, h);
+
+        // Large centered message in the middle of the screen
+        g2d.setColor(messageColor);
+        g2d.setFont(new Font("SansSerif", Font.BOLD, 48));
+        drawCenteredString(g2d, message, w / 2, h / 2 - 20);
+
+        // Final score under the message
+        g2d.setColor(Color.WHITE);
+        g2d.setFont(new Font("SansSerif", Font.BOLD, 22));
+        drawCenteredString(g2d,
+            "Final Score: " + gameState.getScore(), w / 2, h / 2 + 24);
+
+        // Centered clickable Back to Title button
+        Rectangle button = new Rectangle(
+            (w - BUTTON_WIDTH) / 2, h / 2 + 64,
+            BUTTON_WIDTH, BUTTON_HEIGHT);
+        drawButton(g2d, button, "Back to Title");
+        activeButtonRect = button;
+    }
+
+    /*
+     * Paints the PLAYING screen: the maze grid and HUD status bar. Ends if
+     * victory or game over has been reached; the screen switch itself
+     * happens in advanceTick.
+     */
+    private void paintPlaying(Graphics2D g2d) {
+        activeButtonRect = null;
 
         // Draw walls, pellets, and special tiles for every cell. The whole
         // grid is shifted down by HUD_HEIGHT so the HUD strip stays visible.
@@ -214,13 +502,44 @@ class GamePanel extends JPanel {
 
         // Score sits to the right of the life count, using its string width.
         FontMetrics fm = g2d.getFontMetrics();
+        String scoreText = "Score: " + gameState.getScore();
         int scoreX = livesTextX + fm.stringWidth(livesText) + 24;
-        g2d.drawString("Score: " + gameState.getScore(), scoreX, textBaseline);
+        g2d.drawString(scoreText, scoreX, textBaseline);
 
-        // Full-frame "Game Over" overlay while the game-over flag is set.
-        if (gameState.isGameOver()) {
-            drawGameOver(g2d);
-        }
+        // Level sits to the right of the score, using its string width.
+        String levelText = "Level " + currentLevel;
+        int levelX = scoreX + fm.stringWidth(scoreText) + 24;
+        g2d.drawString(levelText, levelX, textBaseline);
+    }
+
+    /*
+     * Draws a string horizontally centered about centerX, using its
+     * baseline at baselineY, with the current font.
+     */
+    private void drawCenteredString(Graphics2D g2d, String text,
+                                    int centerX, int baselineY) {
+        FontMetrics fm = g2d.getFontMetrics();
+        g2d.drawString(text, centerX - fm.stringWidth(text) / 2, baselineY);
+    }
+
+    /*
+     * Draws a painted button: a blue rounded rectangle with a white border
+     * and the label centered inside it. Buttons are drawn directly instead
+     * of using JButton components so the panel keeps keyboard focus; the
+     * caller records the rectangle for mouse hit-testing.
+     */
+    private void drawButton(Graphics2D g2d, Rectangle rect, String label) {
+        g2d.setColor(new Color(70, 130, 220));
+        g2d.fillRoundRect(rect.x, rect.y, rect.width, rect.height, 12, 12);
+        g2d.setColor(Color.WHITE);
+        g2d.drawRoundRect(rect.x, rect.y, rect.width, rect.height, 12, 12);
+
+        g2d.setFont(new Font("SansSerif", Font.BOLD, 20));
+        FontMetrics fm = g2d.getFontMetrics();
+        int textX = rect.x + (rect.width - fm.stringWidth(label)) / 2;
+        int textY = rect.y
+            + (rect.height - fm.getHeight()) / 2 + fm.getAscent();
+        g2d.drawString(label, textX, textY);
     }
 
     /*
@@ -239,26 +558,6 @@ class GamePanel extends JPanel {
             new int[]{x, x + size, x + size / 2},
             new int[]{y + half, y + half, y + size}, 3);
         g2d.fillPolygon(point);
-    }
-
-    /*
-     * Draws a temporary full-frame "Game Over" message: a semi-transparent
-     * dark wash covering the whole panel with large centered text.
-     */
-    private void drawGameOver(Graphics2D g2d) {
-        int w = getWidth();
-        int h = getHeight();
-        // Translucent dark wash over the entire frame
-        g2d.setColor(new Color(0, 0, 0, 180));
-        g2d.fillRect(0, 0, w, h);
-
-        g2d.setColor(Color.RED);
-        g2d.setFont(new Font("SansSerif", Font.BOLD, 48));
-        FontMetrics fm = g2d.getFontMetrics();
-        String msg = "Game Over";
-        int textX = (w - fm.stringWidth(msg)) / 2;
-        int textY = (h - fm.getHeight()) / 2 + fm.getAscent();
-        g2d.drawString(msg, textX, textY);
     }
 
     /*

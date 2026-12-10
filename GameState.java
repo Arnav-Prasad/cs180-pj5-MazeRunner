@@ -64,11 +64,16 @@ public class GameState {
     // How many ticks enemy movement is frozen after a collision
     private static final int COLLISION_PAUSE_TICKS = 7;
 
-    // The player's starting row index (the cell to return to after a collision)
-    private final int startRow;
+    // The number of the last level; reaching its exit shows the victory screen
+    private static final int FINAL_LEVEL = 3;
 
-    // The player's starting column index (the cell to return to after a collision)
-    private final int startCol;
+    // The player's starting row index (the cell to return to after a collision).
+    // Not final because loading a new level replaces it with the new start.
+    private int startRow;
+
+    // The player's starting column index (the cell to return to after a collision).
+    // Not final because loading a new level replaces it with the new start.
+    private int startCol;
 
     // The player's current row index on the board
     private int playerRow;
@@ -88,6 +93,11 @@ public class GameState {
     // Whether the player has reached the unlocked exit door
     private boolean levelComplete;
 
+    // Whether the player has won by moving onto the open exit ('e'). Tracked
+    // separately from levelComplete so the screen layer (GamePanel) can react
+    // to a victory without changing the existing move() rules.
+    private boolean victory;
+
     // The number of lives remaining (starts at STARTING_LIVES)
     private int lives;
 
@@ -99,6 +109,18 @@ public class GameState {
 
     // Number of remaining ticks that enemy movement is frozen after a collision
     private int freezeTicks;
+
+    // The level currently loaded (0 until loadNextLevel is called). Tests that
+    // use the (int, int) constructor never load a level, so this stays 0.
+    private int currentLevel;
+
+    // How many ticks each enemy move is spaced out over. Defaults to 1 (a wolf
+    // steps every tick) so that EnemyTest, which never loads a level, sees the
+    // original behavior. Loading level 1 sets this to 2; levels 2 and 3 set 1.
+    private int enemyMoveInterval;
+
+    // Counts ticks since the last enemy advance, used to implement the interval
+    private int enemyTickCounter;
 
     /**
      * Creates a GameState with the player at the given starting position
@@ -117,10 +139,65 @@ public class GameState {
         this.score = 0;
         this.hasKey = false;
         this.levelComplete = false;
+        this.victory = false;
         this.lives = STARTING_LIVES;
         this.gameOver = false;
         this.enemies = null;
         this.freezeTicks = 0;
+        this.currentLevel = 0;
+        this.enemyMoveInterval = 1;
+        this.enemyTickCounter = 0;
+    }
+
+    /**
+     * Loads the given level into this game state, advancing to the next
+     * level of the game. The board argument must already contain the new
+     * level's layout; this method resets the per-level state so the player
+     * begins fresh on it:
+     * <ul>
+     *   <li>the player's current and start positions are reset to the
+     *       board's player start marker;</li>
+     *   <li>the key flag and level-complete flag are cleared;</li>
+     *   <li>the enemy list is cleared so it is rebuilt (lazily) from the new
+     *       board, and the post-collision freeze and tick counter are reset;</li>
+     *   <li>the enemy move interval is set for the level: 2 on level 1 (wolves
+     *       move every second tick) and 1 on levels 2 and 3 (every tick).</li>
+     * </ul>
+     *
+     * <p>The running score and remaining lives are intentionally preserved
+     * across levels. Calling this method also marks a level as loaded, so
+     * only then does stepping onto an unlocked exit on a non-final level
+     * advance the game rather than trigger the victory screen (see
+     * {@link #movePlayer(Board)}).
+     *
+     * @param board the newly loaded level's board
+     * @param levelNumber the 1-based level number being loaded
+     * @throws IllegalArgumentException if board is null
+     */
+    public void loadNextLevel(Board board, int levelNumber) {
+        if (board == null) {
+            throw new IllegalArgumentException("Board must not be null");
+        }
+        this.currentLevel = levelNumber;
+
+        // Reset the player to the new level's start marker.
+        int[] start = board.getPlayerStart();
+        this.startRow = start[0];
+        this.startCol = start[1];
+        this.playerRow = start[0];
+        this.playerCol = start[1];
+        this.direction = Direction.NONE;
+
+        // Clear per-level flags and the lazily built enemy list.
+        this.hasKey = false;
+        this.levelComplete = false;
+        this.victory = false;
+        this.enemies = null;
+        this.freezeTicks = 0;
+        this.enemyTickCounter = 0;
+
+        // Wolves move every 2nd tick on level 1, every tick on levels 2 and 3.
+        this.enemyMoveInterval = (levelNumber == 1) ? 2 : 1;
     }
 
     /**
@@ -190,6 +267,18 @@ public class GameState {
      */
     public boolean isLevelComplete() {
         return levelComplete;
+    }
+
+    /**
+     * Reports whether the player has won by moving onto the open exit
+     * ('e'). This is set at the same moment {@link #isLevelComplete()}
+     * becomes true but is tracked as its own flag so the view layer can
+     * switch to a victory screen.
+     *
+     * @return true if the player has reached the open exit
+     */
+    public boolean isVictory() {
+        return victory;
     }
 
     /**
@@ -269,6 +358,10 @@ public class GameState {
 
         ensureEnemies(board);
 
+        // Advance the per-tick counter used to space out enemy movement for
+        // levels whose wolves move only on every Nth tick.
+        enemyTickCounter++;
+
         // Record the player's position before this tick, for swap detection.
         final int prevPlayerRow = playerRow;
         final int prevPlayerCol = playerCol;
@@ -280,7 +373,8 @@ public class GameState {
             // window, measured in ticks rather than real time). Consume one
             // tick of the freeze and leave every enemy where it is.
             freezeTicks--;
-        } else if (!enemies.isEmpty()) {
+        } else if (!enemies.isEmpty()
+                   && enemyTickCounter % enemyMoveInterval == 0) {
             // Move each enemy one tile, remembering where it was for swap
             // detection, then test for a collision with the player.
             for (Enemy enemy : enemies) {
@@ -360,6 +454,12 @@ public class GameState {
             board.unlockExit();
         } else if (cell == 'e') {
             levelComplete = true;
+            // Reaching the exit is only a victory on the final level. On
+            // earlier levels the level is merely completed, and GamePanel
+            // advances to the next level. When no level has been loaded
+            // (currentLevel == 0, e.g. the unit tests) this stays false,
+            // which is fine because those tests only check levelComplete.
+            victory = (currentLevel >= FINAL_LEVEL);
         }
 
         return true;
