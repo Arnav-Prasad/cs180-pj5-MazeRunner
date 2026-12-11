@@ -27,6 +27,6 @@ Each level challenges you to clear the maze with **3 starting lives**:
 
 All three stages run on normalized **15x21** grids with escalating layouts and enemy AI:
 
-* **Horizontal Patroller (`X`):** Paces left and right along a corridor, reversing direction upon hitting a wall.
-* **Vertical Patroller (`O`):** Paces up and down along a vertical shaft, reversing direction upon hitting a wall.
-* **BFS Hunter Robot (`H`):** Uses Breadth-First Search (`Pathfinder`) to compute the shortest route around walls toward the player's current cell, advancing every second game tick (`300 ms`) to keep constant pressure on hiding spots.
+* **Horizontal Patroller:** Paces left and right along a corridor, reversing direction upon hitting a wall, advancing every game tick (`150 ms`).
+* **Vertical Patroller:** Paces up and down along a vertical shaft, reversing direction upon hitting a wall, advancing every game tick (`150 ms`).
+* **BFS Hunter Robot:** Uses Breadth-First Search (`Pathfinder`) to compute the shortest route around walls toward the player's current cell, advancing every second game tick (`300 ms`) to keep constant pressure on hiding spots.
