@@ -5,9 +5,9 @@ A three-level, grid-based arcade maze game built in Java Swing. Navigate 15x21 m
 ## Gameplay & Objective
 
 Each level challenges you to clear the maze with **3 starting lives**:
-1. **Collect Pellets (`.`):** Earn points as you navigate through the corridors.
-2. **Grab the Key (`K`):** Unlocks the exit door (`E`).
-3. **Reach the Exit (`E`):** Advances to the next stage (or triggers the Victory screen after Level 3).
+1. **Collect Pellets:** Earn points as you navigate through the corridors.
+2. **Grab the Key:** Unlocks the exit door.
+3. **Reach the Exit:** Advances to the next stage (or triggers the Victory screen after Level 3).
 4. **Survive Enemy Encounters:** Getting caught by any enemy costs 1 life and resets the player and enemies to their starting positions. Losing all 3 lives ends the run.
 
 ### Controls
