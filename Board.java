@@ -12,8 +12,9 @@ import java.util.List;
  * point it becomes the walkable "e". The "K" and "E" cells are optional:
  * a level may be authored without a key or a door.
  *
- * The patroller markers "X" and "O" are not real tiles: like the player "P"
- * they are spawn markers. During construction every "X"/"O" is recorded (so
+ * The enemy markers "X" (horizontal patroller), "O" (vertical patroller), and
+ * "H" (robot chaser) are not real tiles: like the player "P" they are spawn
+ * markers. During construction every "X"/"O"/"H" is recorded (so
  * {@link GameState} can build {@link Enemy} objects from the reported
  * positions) and then replaced with ordinary empty floor, exactly as "P" is
  * cleared from the grid.
@@ -29,7 +30,7 @@ public class Board {
     private final int playerCol;
 
     // Enemy spawn positions recorded during construction. Each entry is an
-    // int[3] of the form {row, col, typeChar} where typeChar is 'X' or 'O'.
+    // int[3] of the form {row, col, typeChar} where typeChar is 'X', 'O', 'H'.
     private final List<int[]> enemyPositions;
 
     /**
@@ -80,19 +81,21 @@ public class Board {
                 "No player 'P' found in grid");
         }
 
-        // Record every patroller marker ('X'/'O') and later clear it.
+        // Record every enemy marker ('X'/'O' patrollers and the 'H' robot) and
+        // later clear it. The cleaned grid below turns each marker into ordinary
+        // floor, so drawing code never sees a stale enemy character.
         for (int r = 0; r < grid.length; r++) {
             for (int c = 0; c < grid[r].length(); c++) {
                 char ch = grid[r].charAt(c);
-                if (ch == 'X' || ch == 'O') {
+                if (ch == 'X' || ch == 'O' || ch == 'H') {
                     enemyPositions.add(new int[]{r, c, ch});
                 }
             }
         }
 
         // Copy into a mutable char[][] and replace 'P' with '.' so the grid
-        // is clean after construction. 'X' and 'O' markers are likewise
-        // replaced with ordinary floor so drawing code never sees them.
+        // is clean after construction. 'X', 'O', and 'H' enemy markers are
+        // likewise replaced with ordinary floor so drawing code never sees them.
         char[][] cleaned = new char[grid.length][];
         for (int r = 0; r < grid.length; r++) {
             cleaned[r] = grid[r].toCharArray();
@@ -236,12 +239,13 @@ public class Board {
     }
 
     /**
-     * Reports the spawn positions and types of every patroller enemy that was
-     * authored in the level. Each entry is an {@code int[3]} of the form
+     * Reports the spawn positions and types of every enemy that was authored
+     * in the level. Each entry is an {@code int[3]} of the form
      * {@code {row, col, typeChar}}, where {@code typeChar} is the character
-     * code for 'X' (horizontal patroller) or 'O' (vertical patroller).
+     * code for 'X' (horizontal patroller), 'O' (vertical patroller), or 'H'
+     * (robot chaser).
      *
-     * <p>These positions are captured during construction; the 'X'/'O'
+     * <p>These positions are captured during construction; the 'X'/'O'/'H'
      * markers themselves are replaced with empty floor so the grid never
      * shows a stale enemy character. GameState calls this to build its
      * Enemy objects.

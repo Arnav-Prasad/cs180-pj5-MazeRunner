@@ -22,8 +22,9 @@ import java.awt.geom.AffineTransform;
  * The screens use no JButton components (which would steal keyboard focus
  * from the panel): their buttons are painted as rounded rectangles in
  * paintComponent, and a MouseListener tests whether a click landed inside
- * the active button's Rectangle. Pressing R restarts the level on every
- * screen.
+ * the active button's Rectangle. Pressing R works on every screen: it
+ * (re)starts Level 1 from the title/playing screens and returns to the title
+ * from the end screens.
  *
  * @author Arnav Prasad, lab sec 14
  * @version Dec 8, 2026
@@ -63,7 +64,8 @@ class GamePanel extends JPanel {
     // The height, in pixels, of the painted buttons on the non-playing screens
     private static final int BUTTON_HEIGHT = 50;
 
-    // The board to be drawn; replaced with a fresh LEVEL_1 board on each start
+    // The board to be drawn; replaced with a fresh board whenever a level is
+    // started (LEVEL_1) or advanced to (LEVEL_2/LEVEL_3)
     private Board board;
 
     // The mutable player state: current position and facing direction
@@ -378,7 +380,6 @@ class GamePanel extends JPanel {
 
     // Method that draws the active screen every time repaint is called
     protected void paintComponent(Graphics g) {
-        // This super call is required! It fills the gray background.
         super.paintComponent(g);
 
         Graphics2D g2d = (Graphics2D) g;
@@ -419,7 +420,7 @@ class GamePanel extends JPanel {
         // Game name near the top
         g2d.setColor(Color.WHITE);
         g2d.setFont(new Font("SansSerif", Font.BOLD, 44));
-        drawCenteredString(g2d, "Maze Runner", w / 2, h / 4);
+        drawCenteredString(g2d, "MazeRunner", w / 2, h / 4);
 
         // Goal line under the name
         g2d.setFont(new Font("SansSerif", Font.PLAIN, 15));
@@ -529,16 +530,21 @@ class GamePanel extends JPanel {
         drawPlayer(g2d, playerX, playerY, playerFacingLeft,
             playerLegFrame, playerEyeFrame);
 
-        // Draw every patrolling enemy as a wolf. Horizontal ('X') wolves face
-        // the direction they are moving (dCol: -1 left, +1 right); vertical
-        // ('O') wolves always face right. The leg frame drives the two-frame
-        // walk animation and is frozen while the enemy is paused.
+        // Draw every patrolling enemy. Horizontal ('X') and vertical ('O')
+        // wolves face the direction they are moving (dCol: -1 left, +1 right)
+        // and use the two-frame walk cycle. 'H' robots are the BFS chaser:
+        // they always face forward and use drawRobot, whose legs step and whose
+        // body lights alternate on the same cell-by-cell leg frame.
         for (Enemy enemy : gameState.getEnemies()) {
             int ex = enemy.getCol() * TILE_SIZE;
             int ey = enemy.getRow() * TILE_SIZE + HUD_HEIGHT;
-            boolean facingLeft = enemy.getType() == Enemy.HORIZONTAL
-                && enemy.getDirCol() < 0;
-            drawWolf(g2d, ex, ey, facingLeft, enemy.getLegFrame());
+            if (enemy.getType() == Enemy.ROBOT) {
+                drawRobot(g2d, ex, ey, enemy.getLegFrame());
+            } else {
+                boolean facingLeft = enemy.getType() == Enemy.HORIZONTAL
+                    && enemy.getDirCol() < 0;
+                drawWolf(g2d, ex, ey, facingLeft, enemy.getLegFrame());
+            }
         }
 
         // HUD strip across the top of the panel showing the lives and score.
@@ -773,6 +779,98 @@ class GamePanel extends JPanel {
         if (facingLeft) {
             g2d.setTransform(original);
         }
+    }
+
+    /*
+     * Draws the BFS robot centered in the tile whose top-left corner is
+     * (x, y). It always faces forward (no mirroring). The figure has a square
+     * head and square body, rectangular arms and legs, circular shoulder and
+     * knee joints, a thin antenna topped by a circular light on the crown,
+     * semicircular ears that barely peek from the sides of the head, two
+     * circular black eyes, and a straight-line mouth. Three indicator lights
+     * sit along the horizontal midline of the body. legFrame (0 or 1) advances
+     * every time the robot changes a cell, so it both slides the legs into one
+     * of two walking poses and alternates the lights: the cycle starts on the
+     * middle light (frame 0), then the left and right together (frame 1), then
+     * back to the middle for as long as the robot keeps moving. Lit lights are
+     * light yellow; unlit lights are a dark gray. The whole figure is sized to
+     * fit within a single TILE_SIZE tile.
+     */
+    private void drawRobot(Graphics2D g2d, int x, int y, int legFrame) {
+        Color shell = new Color(238, 238, 238);   // very light gray, near-white
+        Color joint = new Color(205, 205, 210);   // slightly darker joints
+        Color edge = new Color(170, 170, 175);    // outline so squares read
+        Color unlit = new Color(120, 120, 120);   // dark gray (off) light
+        Color lit = new Color(255, 248, 150);     // light yellow (on) light
+        Stroke old = g2d.getStroke();
+        int centerX = x + TILE_SIZE / 2;
+
+        // Antenna: a thin rod from the crown with a circular light at the top.
+        g2d.setColor(shell);
+        g2d.fillRect(centerX - 1, y + 4, 2, 4);
+        g2d.setColor(lit);
+        g2d.fillOval(centerX - 2, y + 1, 4, 4);
+
+        // Ears: semicircles barely coming out of the sides of the head.
+        g2d.setColor(shell);
+        g2d.fillArc(x + 8, y + 8, 4, 6, 90, 180);   // left ear
+        g2d.fillArc(x + 20, y + 8, 4, 6, -90, 180);  // right ear
+
+        // Head: a square face.
+        g2d.setColor(shell);
+        g2d.fillRect(x + 10, y + 6, 12, 10);
+        g2d.setColor(edge);
+        g2d.drawRect(x + 10, y + 6, 12, 10);
+
+        // Eyes: two circular black eyes.
+        g2d.setColor(Color.BLACK);
+        g2d.fillOval(x + 12, y + 9, 3, 3);
+        g2d.fillOval(x + 17, y + 9, 3, 3);
+
+        // Mouth: a single straight horizontal line.
+        g2d.setStroke(new BasicStroke(1.2f));
+        g2d.drawLine(x + 13, y + 13, x + 19, y + 13);
+        g2d.setStroke(old);
+
+        // Arms: rectangular, one on each side of the body.
+        g2d.setColor(shell);
+        g2d.fillRect(x + 6, y + 17, 4, 8);   // left arm
+        g2d.fillRect(x + 22, y + 17, 4, 8);  // right arm
+
+        // Shoulder joints: circles capping each arm where it meets the body.
+        g2d.setColor(joint);
+        g2d.fillOval(x + 7, y + 15, 4, 4);
+        g2d.fillOval(x + 21, y + 15, 4, 4);
+
+        // Body: a square torso.
+        g2d.setColor(shell);
+        g2d.fillRect(x + 10, y + 16, 12, 11);
+        g2d.setColor(edge);
+        g2d.drawRect(x + 10, y + 16, 12, 11);
+
+        // Legs: rectangular, two poses that swap on each walked cell.
+        int shift = (legFrame == 0) ? -2 : 2;
+        g2d.setColor(shell);
+        g2d.fillRect(x + 11 + shift, y + 27, 4, 5);   // left leg
+        g2d.fillRect(x + 17 - shift, y + 27, 4, 5);   // right leg
+
+        // Knee joints: circles near the top of each leg, moving with the legs.
+        g2d.setColor(joint);
+        g2d.fillOval(x + 11 + shift, y + 28, 4, 4);
+        g2d.fillOval(x + 17 - shift, y + 28, 4, 4);
+
+        // Body lights: three circles on the horizontal midline of the torso.
+        // The middle is lit at frame 0, the left and right together at frame 1.
+        int lightY = y + 20;
+        Color left = (legFrame == 0) ? unlit : lit;
+        Color mid = (legFrame == 0) ? lit : unlit;
+        Color right = (legFrame == 0) ? unlit : lit;
+        g2d.setColor(left);
+        g2d.fillOval(x + 11, lightY, 3, 3);
+        g2d.setColor(mid);
+        g2d.fillOval(x + 14, lightY, 3, 3);
+        g2d.setColor(right);
+        g2d.fillOval(x + 18, lightY, 3, 3);
     }
 
     /*

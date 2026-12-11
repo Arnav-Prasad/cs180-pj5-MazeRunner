@@ -1,13 +1,12 @@
 import javax.swing.*;
-import java.awt.*;
 
 /**
  * Main class
- * Creates the SwingUtilities invoke later
- * Initializes the GamePanel object and adds sprites
+ * Launches the game by invoking the Swing event thread
+ * Initializes the Board and GamePanel objects inside a JFrame
  *
- * @author Purdue CS
- * @version April 10, 2026
+ * @author Arnav Prasad, lab sec 14
+ * @version Dec 10, 2026
  */
 
 public class Main {
@@ -20,8 +19,7 @@ public class Main {
 
     /*
      * Declares the invokeLater()
-     * Sets up the JFrame and GamePanel
-     * Adds sprites to the GamePanel
+     * Sets up the JFrame and GamePanel, backed by a Board built from LEVEL_1
      */
     private static void createGUI() {
         SwingUtilities.invokeLater(() -> {

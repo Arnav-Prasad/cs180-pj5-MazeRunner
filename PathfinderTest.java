@@ -78,7 +78,7 @@ public class PathfinderTest {
 
     // ---- Helpers ------------------------------------------------------------
 
-    // Column index of the first occurrence of ch in the layout, or -1.
+    // {row, col} of the first occurrence of ch in the layout, or {-1, -1}.
     private static int[] find(String[] layout, char ch) {
         for (int r = 0; r < layout.length; r++) {
             for (int c = 0; c < layout[r].length(); c++) {

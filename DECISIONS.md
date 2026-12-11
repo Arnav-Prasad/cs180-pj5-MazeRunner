@@ -139,3 +139,134 @@ In GameState.java, create a lives variable, initially at 3. Whenever an enemy an
 Create an Enemy class. Enemies will be marked by "X" or "O". A patroller enemy moves along a row or column and reverses when the next cell is a wall "#" (using isWall()). An enemy marked by an "X" is a horizontal patroller, meaning they move along a particular row, whereas an enemy marked by an "O" is a vertical patroller, meaning they move along a particular column. The enemies speed will be one tile every tick (150ms). When the player and enemy are on the same cell, decrement the life count by 1. Pause all enemy movement for 1 second (1000ms) and return the player to their start position. Do NOT reset the map here.  Create a getter method to receive the list of enemies. Keep track of their starting positions too. Another case of a collision is when the player and enemy swap cells in the same tick. Treat this as the case above. 
 
 In Board.java, find "X" and "O" then replace them with the normal floor, just as "P" is treated. Report their positions. Add a way for GameState.java to create its enemies from the Board's reported positions, keeping the old constructor working.
+
+Read Main.java, GamePanel.java, GameState.java, Board.java, Levels.java, Enemy.java, EnemyTest.java, GameStateTest.java, and BoardLogicTest.java. ONLY edit GameState.java and Enemy.java.
+
+Two JUnit 5 tests fail. Here are the failure message:
+Failures (2):
+  JUnit Jupiter:EnemyTest:collisionCostsALifeAndResetsPositions()
+    MethodSource [className = 'EnemyTest', methodName = 'collisionCostsALifeAndResetsPositions', methodParameterTypes = '']
+    => org.opentest4j.AssertionFailedError: enemy must return to its start col ==> expected: <4> but was: <2>
+       org.junit.jupiter.api.AssertionFailureBuilder.build(AssertionFailureBuilder.java:151)
+       org.junit.jupiter.api.AssertionFailureBuilder.buildAndThrow(AssertionFailureBuilder.java:132)
+       org.junit.jupiter.api.AssertEquals.failNotEqual(AssertEquals.java:197)
+       org.junit.jupiter.api.AssertEquals.assertEquals(AssertEquals.java:150)
+       org.junit.jupiter.api.Assertions.assertEquals(Assertions.java:563)
+       EnemyTest.collisionCostsALifeAndResetsPositions(EnemyTest.java:213)
+       java.base/java.lang.reflect.Method.invoke(Method.java:583)
+       java.base/java.util.ArrayList.forEach(ArrayList.java:1612)
+       java.base/java.util.ArrayList.forEach(ArrayList.java:1612)
+  JUnit Jupiter:EnemyTest:gameOverAfterThreeCollisions()
+    MethodSource [className = 'EnemyTest', methodName = 'gameOverAfterThreeCollisions', methodParameterTypes = '']
+    => org.opentest4j.AssertionFailedError: three collisions should leave 0 lives ==> expected: <0> but was: <2>
+       org.junit.jupiter.api.AssertionFailureBuilder.build(AssertionFailureBuilder.java:151)
+       org.junit.jupiter.api.AssertionFailureBuilder.buildAndThrow(AssertionFailureBuilder.java:132)
+       org.junit.jupiter.api.AssertEquals.failNotEqual(AssertEquals.java:197)
+       org.junit.jupiter.api.AssertEquals.assertEquals(AssertEquals.java:150)
+       org.junit.jupiter.api.Assertions.assertEquals(Assertions.java:563)
+       EnemyTest.gameOverAfterThreeCollisions(EnemyTest.java:256)
+       java.base/java.lang.reflect.Method.invoke(Method.java:583)
+       java.base/java.util.ArrayList.forEach(ArrayList.java:1612)
+       java.base/java.util.ArrayList.forEach(ArrayList.java:1612)
+
+Diagnose the failure. The intended behavior is that all enemies return to their respective starting position after a player-enemy collision. They should pause movement for 7 ticks, measured in ticks and not real time.
+
+Do NOT modify any test files. All 26 tests must pass. Do not modify getEnemies() in GameState.java.
+
+Read Levels.java, Enemy.java, GameState.java, GamePanel.java, Main.java, and Board.java. Without editing any existing files, create EnemyTest.java and ensure these features work as intended using JUnit 5 tests:
+
+1. "X" and "O" are replaced with "." Their start positions are reported accordingly.
+2. "X" moves along its row and turns at a wall
+3. "O" moves along its column and turns around at a wall.
+4. A patroller turns around at "E"
+5. Lives go from 3 to 2 when a collision occurs, the player returns to the start position, and the enemies return to their respective start positions.
+6. The player and enemies swapping cells in one tick counts as a collision
+7. The game over flag is marked true after three collisions (0 lives)
+
+
+Test these using these maps accordingly:
+map 1, should be used for test 1, 2, 5, and 7
+######
+#P..X#
+######
+
+map 2, should be used for test 4
+###E##
+#P...#
+###O##
+######
+
+map 3: should be used for test 3
+###
+#P#
+#.#
+#.#
+#O#
+###
+
+map 4, should be used for test 6
+####
+#PX#
+####
+
+
+
+Read Main.java, Levels.java, Enemy.java, GameState.java, GamePanel.java, and Board.java to gain context and learn the methods and variable names. Do not edit any files aside for GamePanel.java and Enemy.java.
+
+First, add getter methods for the direction of the enemies in Enemy.java.
+
+Draw the "O" and "X" enemies using Graphics2D. These patrolling enemies are wolves: it has a gray oval body, a gray circular head with pure black eyes, gray legs which are 4 short gray rectangles, a tail which is also gray, and pink triangular ears with a gray frame.  Create a helper function that does this. The direction the wolf is facing is dependend on what type of enemy it is. flip the dog to face the way it's moving. Horizontal ("X") wolves face left or right. For vertical ("O") wolves, they always face to the right.  Add the direction as an input for the helper function.
+
+When they move from cell to cell, make a visible animation by having the wolves' legs alternate each tick, so it is a two frame cycle. When the wolves are paused upon the player's respawn, their legs should remain stationary, meaning the loop is paused itself. It might be easier to only switch the leg frame once the wolf actually changes cells.
+
+In addition to the wolves graphics and animations, add a life count to the left of the score HUD in GamePanel.java. Add a red heart made with Graphics2D, then "Lives left: " + lives. When the life count reaches 0 and the game over flag is marked, show a temporary "Game Over" message which  takes up the full frame. 
+
+
+Open GameState.java, GamePanel.java, Board.java, Levels.java, Main.java, and Enemy.java. ONLY edit GameState.java and GamePanel.java. Do not modify any tests, and all 26 must pass. Create a method to load the next level, reseting the player's start position, the key, the enemies and the level-complete flag. Maintain the score and lives.
+
+Reaching "e" on levels 1 and 2 should continue to the next level instead of the victory screen. The victory screen should only be reached after ending on the "e" cell on level 3. Make it so that the wolves move every 2nd tick on level 1 and every tick on level 2 and 3. The slower speed should only be applied when a level is loaded, so that EnemyTest passes.
+
+Add a keybind N which allows the player to skip the current level without reaching the "e" end cell. Pressing N on level 3 should go to the victory screen.
+
+Open Board.java, Main.java, Levels.java, Enemy.java, GameState.java, and GamePanel.java. Create a new file Pathfinder.java. ONLY modify this new file. In this file, create a class that finds the shortest possible path from a certain cell to a target cell. Its inputs are a Board, a start row, a start column, a target row, and a target column. It should return the next step to get to that target cell. It should do this through breadth-first search. When the start cell = target cell, return null. When there is no valid path, return null. If two paths are equally short, choose the first one found. Paths should be looked at in order of NORTH, EAST, SOUTH, then WEST. This path cannot go through walls, locked doors, but can go through wolves and the key. Create a method that returns the full path to the target cell as well. Do not modify any tests and all 26 should still pass. Do not use any swing imports and do not write tests.
+
+Open Pathfinder.java, Enemy.java, Main.java, GamePanel.java, GameState.java, Levels.java, and Board.java. ONLY edit GameState.java, Board.java, and Enemy.java. Do NOT modify any tests, and all 31 current tests must still pass after any diffs.
+
+Read Board.java, Levels.java, Main.java, GamePanel.java, GameState.java, Enemy.java, and Pathfinder.java. Create PathfinderTest.java and ONLY edit that file. Do not modify any other tests and the 26 current tests should still pass. Create tests, one to check each of these conditions of Pathfinder:
+
+1. Start and target in the same open row
+2. Pathfinder routes around a wall
+3. Returns null for no path
+4. Returns null for start = target
+5. Ties follow the set order
+
+Use these maps to test this. When there is an "R", that is the start cell for the Pathfinder. It should pathfind to "P".
+
+Map 1, use for case 1, first step is "WEST", full path length is 2:
+"#####
+#P.R#
+#####"
+Map 2, use for case 2, first step is "SOUTH", full path length is 4:
+"#####
+#P#R#
+#...#
+#####"
+Map 3, use for case 3, first step is "null", full path length is null:
+"#####
+#P#R#
+#.#.#
+#####"
+Map 4, use for case 4 (the R is on the same cell as the P), first step is "null", full path length is 0:
+"####
+#P.#
+####"
+Map 5, use for case 5, first step is "NORTH", full path length is 8:
+"#######
+#P....#
+#.###.#
+#.###.#
+#.###.#
+#....R#
+#######"
+
+Create a Robot enemy inside Enemy, which uses the paths found from Pathfinder.java. The target cell is the current player position, and the start cell is the current robot position. The robot should move cells once every 2 ticks. Its start position is "H". Board records H as an enemy spawn and replaces it with floor, the same as "X" and "O". It should act like the wolves on a collision, meaning the player resets to the start and the robot freezes. The robot returns to its original start position on a collision, just like the wolves. If nextStep returns null, the robot remains in place.

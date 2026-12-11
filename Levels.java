@@ -3,8 +3,8 @@
  * Holds the static maze layouts used to construct a Board.
  * Each level is an array of equal-length strings where:
  *   '#' is a wall, '.' is a pellet, 'P' is the player start, ' ' is empty,
- *   'K' is a key, 'O' is a vertical patroller, 'X' is a horizontal Patroller
- *   'E' is a locked exit door.
+ *   'K' is a key, 'O' is a vertical patroller, 'X' is a horizontal patroller,
+ *   'H' is a robot chaser, and 'E' is a locked exit door.
  * 
  * @author Arnav Prasad, lab sec 14
  * @version Dec 9, 2026
@@ -37,7 +37,7 @@ public class Levels {
      */
     public static final String[] LEVEL_2 = {
         "#####################",
-        "#K....#.......#....O#",
+        "#K....#.......#H...O#",
         "#.###.#.#####.#.###.#",
         "#...X.........#.....#",
         "#.#####.#####.#.###.#",
@@ -70,7 +70,7 @@ public class Levels {
         "#.###.#.#####.###.#.#",
         "#.....#.....#.....#.#",
         "#.#####.###.#####.###",
-        "#........X..........#",
+        "#........X.........H#",
         "###################E#"
     };
 }

@@ -6,7 +6,7 @@ import java.util.List;
  * Holds the mutable state of the player: the current row and column
  * indices on the board, plus the direction the player is facing. It also
  * owns the running score, the remaining lives, the game-over flag, and the
- * list of patrolling enemies.
+ * list of enemies (patrolling 'X'/'O' wolves and chasing 'H' robots).
  *
  * Movement is performed one tick at a time via the {@link #move(Board)}
  * method. A move is legal only when the player is actually facing a
@@ -19,14 +19,17 @@ import java.util.List;
  * collected (unlocking any locked exit door), and standing on the
  * unlocked exit door completes the level.
  *
- * Each tick the enemies also advance one tile (via {@link Enemy#move(Board)}).
+ * On each tick the enemies that are due to move also advance one tile:
+ * patrolling wolves step along their axis via {@link Enemy#move(Board)} on the
+ * level's move interval, while 'H' robots step toward the player via
+ * {@link Enemy#moveTowards(Board, int, int)} every other tick.
  * A collision is detected either when a player and an enemy end a tick on
  * the same cell, or when they swap cells during the same tick. A collision
  * decrements the remaining lives, returns the player and every enemy to their
  * respective start positions, and freezes all enemy movement for a fixed
  * number of ticks (a brief invulnerability window). When the lives drop to
  * zero the game-over flag is set. The board itself is never reset by a
- * collision; only the player's position moves.
+ * collision; the player and every enemy return to their starting positions.
  *
  * Enemies are created lazily on the first tick from the spawn positions
  * reported by {@link Board#getEnemyPositions()}, so the original
@@ -63,6 +66,11 @@ public class GameState {
 
     // How many ticks enemy movement is frozen after a collision
     private static final int COLLISION_PAUSE_TICKS = 7;
+
+    // How many ticks pass between robot moves: an 'H' robot chases the player
+    // one tile every second tick, independently of the level's patroller
+    // interval.
+    private static final int ROBOT_MOVE_INTERVAL = 2;
 
     // The number of the last level; reaching its exit shows the victory screen
     private static final int FINAL_LEVEL = 3;
@@ -332,7 +340,8 @@ public class GameState {
 
     /**
      * Advances the game by one tick: it moves the player (if the move is
-     * legal), then moves every enemy one tile and checks for collisions.
+     * legal), then advances the enemies due to move this tick (wolves on the
+     * level's interval, robots every other tick) and checks for collisions.
      *
      * A player move is legal when the player is facing a direction (not
      * {@link Direction#NONE}) and the target cell is not a wall. After a
@@ -373,14 +382,30 @@ public class GameState {
             // window, measured in ticks rather than real time). Consume one
             // tick of the freeze and leave every enemy where it is.
             freezeTicks--;
-        } else if (!enemies.isEmpty()
-                   && enemyTickCounter % enemyMoveInterval == 0) {
-            // Move each enemy one tile, remembering where it was for swap
-            // detection, then test for a collision with the player.
+        } else if (!enemies.isEmpty()) {
+            // Patrollers ('X'/'O') step on the level's move interval; robots
+            // ('H') step once every ROBOT_MOVE_INTERVAL ticks. An enemy whose
+            // own cadence does not fall on this tick is simply skipped.
+            final boolean patrollerTick =
+                enemyTickCounter % enemyMoveInterval == 0;
+            final boolean robotTick =
+                enemyTickCounter % ROBOT_MOVE_INTERVAL == 0;
             for (Enemy enemy : enemies) {
+                final boolean isRobot = enemy.getType() == Enemy.ROBOT;
+                if (isRobot ? !robotTick : !patrollerTick) {
+                    continue;
+                }
                 final int enemyPrevRow = enemy.getRow();
                 final int enemyPrevCol = enemy.getCol();
-                enemy.move(board);
+                if (isRobot) {
+                    // Chase the player: one tile along the shortest route
+                    // reported by the Pathfinder from the robot's cell to the
+                    // player's current cell. When no route exists (nextStep
+                    // returns null) the robot remains in place.
+                    enemy.moveTowards(board, playerRow, playerCol);
+                } else {
+                    enemy.move(board);
+                }
 
                 boolean sameCell = enemy.getRow() == playerRow
                     && enemy.getCol() == playerCol;
@@ -390,6 +415,11 @@ public class GameState {
                     && playerCol == enemyPrevCol;
 
                 if (sameCell || swap) {
+                    // The robot acts exactly like the wolves on a collision:
+                    // handleCollision returns the player to its start, calls
+                    // resetToStart on every enemy (the robot included, so it
+                    // returns to its original 'H' spawn), and freezes all
+                    // enemy movement for the post-collision pause.
                     handleCollision();
                     break;
                 }
@@ -467,9 +497,9 @@ public class GameState {
 
     /*
      * Resolves a player/enemy collision: decrement lives, return the player
-     * to its start position, and freeze enemy movement for one second. When
-     * the lives reach zero the game-over flag is set. The board grid is left
-     * untouched.
+     * to its start position, and freeze enemy movement for COLLISION_PAUSE_TICKS
+     * ticks (not real time). When the lives reach zero the game-over flag is
+     * set. The board grid is left untouched.
      */
     private void handleCollision() {
         lives--;

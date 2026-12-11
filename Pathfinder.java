@@ -15,11 +15,11 @@ import java.util.Queue;
  * <p>A cell may be walked through when {@link Board#isWall(int, int)}
  * reports it as not a wall. That rule deliberately lets a route pass over
  * the key ('K') and over the unlocked exit ('e') while forbidding walls
- * ('#') and the locked exit door ('E'). The patrolling enemies (wolves) are
- * not stored in the board grid - their 'X'/'O' spawn markers are cleared to
- * ordinary floor during {@link Board} construction - so a wolf never blocks
- * a cell here either, matching the requirement that a path may go through
- * wolves.
+ * ('#') and the locked exit door ('E'). The enemies (wolves and robots) are
+ * not stored in the board grid - their 'X'/'O'/'H' spawn markers are cleared
+ * to ordinary floor during {@link Board} construction - so an enemy never
+ * blocks a cell here either, matching the requirement that a path may go
+ * through enemies.
  *
  * <p>This class exposes two entry points:
  * <ul>
@@ -69,7 +69,7 @@ public class Pathfinder {
      * SOUTH, WEST, so among equally short paths the one discovered first is
      * returned. Walls ('#') and the locked exit door ('E') are impassable;
      * the key ('K'), the unlocked exit ('e'), empty floor (' '), pellets
-     * ('.'), and wolf positions are all passable.
+     * ('.'), and enemy (wolf and robot) positions are all passable.
      *
      * @param board     the board to search
      * @param startRow  the row index of the starting cell
