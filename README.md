@@ -1,6 +1,15 @@
 # Maze Runner
 
-A three-level, grid-based arcade maze game built in Java Swing. Navigate 15x21 mazes to collect all pellets, grab the key, unlock the exit door, and escape three distinct enemy types—culminating in a shortest-path Breadth-First Search (BFS) hunter robot.
+A three-level, grid-based arcade maze game built in Java Swing. Navigate 15x21 mazes to collect pellets for points, grab the key, unlock the exit door, and escape three distinct enemy types.
+
+## Setup
+
+To play the game, run `java Main.java`
+To run the 36 tests, run
+```
+javac -cp junit-platform-console-standalone-1.14.3.jar *.java
+java -jar junit-platform-console-standalone-1.14.3.jar execute -cp . --scan-class-path
+```
 
 ## Gameplay & Objective
 
