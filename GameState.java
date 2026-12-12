@@ -72,6 +72,11 @@ public class GameState {
     // interval.
     private static final int ROBOT_MOVE_INTERVAL = 2;
 
+    // How many single-cell steps a charger ('C'/'D') takes each tick: it moves
+    // two cells per tick, one at a time, with a collision check after every
+    // step. This is independent of the patroller interval and the robot cadence.
+    private static final int CHARGER_STEPS_PER_TICK = 2;
+
     // The number of the last level; reaching its exit shows the victory screen
     private static final int FINAL_LEVEL = 3;
 
@@ -391,42 +396,89 @@ public class GameState {
             final boolean robotTick =
                 enemyTickCounter % ROBOT_MOVE_INTERVAL == 0;
             for (Enemy enemy : enemies) {
-                final boolean isRobot = enemy.getType() == Enemy.ROBOT;
-                if (isRobot ? !robotTick : !patrollerTick) {
-                    continue;
-                }
-                final int enemyPrevRow = enemy.getRow();
-                final int enemyPrevCol = enemy.getCol();
-                if (isRobot) {
-                    // Chase the player: one tile along the shortest route
-                    // reported by the Pathfinder from the robot's cell to the
-                    // player's current cell. When no route exists (nextStep
-                    // returns null) the robot remains in place.
-                    enemy.moveTowards(board, playerRow, playerCol);
+                if (enemy.isCharger()) {
+                    // A charger ignores the patroller interval and the robot
+                    // cadence: it acts every tick, moving up to
+                    // CHARGER_STEPS_PER_TICK cells one at a time (2 per tick)
+                    // and checking for a collision after every individual step.
+                    // stepCharger itself keeps the charger still while idle
+                    // (running only its turn timer) and while returning.
+                    for (int step = 0; step < CHARGER_STEPS_PER_TICK; step++) {
+                        final int stepPrevRow = enemy.getRow();
+                        final int stepPrevCol = enemy.getCol();
+                        boolean stepped = enemy.stepCharger(
+                            board, playerRow, playerCol);
+                        if (collides(enemy.getRow(), enemy.getCol(),
+                                stepPrevRow, stepPrevCol,
+                                playerRow, playerCol,
+                                prevPlayerRow, prevPlayerCol)) {
+                            handleCollision();
+                            break;
+                        }
+                        // The charger did not change cells (idle at its spawn,
+                        // or blocked by a wall), so no further steps this tick.
+                        if (!stepped) {
+                            break;
+                        }
+                        // While returning to its spawn the charger moves only
+                        // one cell per tick (unlike the two-cell charge), so a
+                        // single completed step ends this tick's movement.
+                        if (enemy.isReturning()) {
+                            break;
+                        }
+                    }
                 } else {
-                    enemy.move(board);
-                }
+                    final boolean isRobot = enemy.getType() == Enemy.ROBOT;
+                    if (isRobot ? !robotTick : !patrollerTick) {
+                        continue;
+                    }
+                    final int enemyPrevRow = enemy.getRow();
+                    final int enemyPrevCol = enemy.getCol();
+                    if (isRobot) {
+                        // Chase the player: one tile along the shortest route
+                        // reported by the Pathfinder from the robot's cell to
+                        // the player's current cell. When no route exists
+                        // (nextStep returns null) the robot remains in place.
+                        enemy.moveTowards(board, playerRow, playerCol);
+                    } else {
+                        enemy.move(board);
+                    }
 
-                boolean sameCell = enemy.getRow() == playerRow
-                    && enemy.getCol() == playerCol;
-                boolean swap = enemy.getRow() == prevPlayerRow
-                    && enemy.getCol() == prevPlayerCol
-                    && playerRow == enemyPrevRow
-                    && playerCol == enemyPrevCol;
-
-                if (sameCell || swap) {
-                    // The robot acts exactly like the wolves on a collision:
-                    // handleCollision returns the player to its start, calls
-                    // resetToStart on every enemy (the robot included, so it
-                    // returns to its original 'H' spawn), and freezes all
-                    // enemy movement for the post-collision pause.
-                    handleCollision();
-                    break;
+                    if (collides(enemy.getRow(), enemy.getCol(),
+                            enemyPrevRow, enemyPrevCol,
+                            playerRow, playerCol,
+                            prevPlayerRow, prevPlayerCol)) {
+                        // The robot acts exactly like the wolves on a
+                        // collision: handleCollision returns the player to its
+                        // start, calls resetToStart on every enemy (the robot
+                        // included, so it returns to its original 'H' spawn),
+                        // and freezes all enemy movement for the pause.
+                        handleCollision();
+                        break;
+                    }
                 }
             }
         }
 
         return playerMoved;
+    }
+
+    /*
+     * Decides whether an enemy that just moved to (enemyRow, enemyCol) from
+     * (enemyPrevRow, enemyPrevCol) collides with the player, who is now at
+     * (playerRow, playerCol) having started the tick at (prevPlayerRow,
+     * prevPlayerCol). A collision is either a shared cell or a one-tick swap
+     * of cells. This mirrors the original inline check so patrollers, robots,
+     * and every charger step use the same rule.
+     */
+    private boolean collides(int enemyRow, int enemyCol,
+                             int enemyPrevRow, int enemyPrevCol,
+                             int playerRow, int playerCol,
+                             int prevPlayerRow, int prevPlayerCol) {
+        boolean sameCell = enemyRow == playerRow && enemyCol == playerCol;
+        boolean swap = enemyRow == prevPlayerRow && enemyCol == prevPlayerCol
+            && playerRow == enemyPrevRow && playerCol == enemyPrevCol;
+        return sameCell || swap;
     }
 
     /*

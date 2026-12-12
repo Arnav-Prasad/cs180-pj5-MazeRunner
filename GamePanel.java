@@ -534,11 +534,18 @@ class GamePanel extends JPanel {
         // wolves face the direction they are moving (dCol: -1 left, +1 right)
         // and use the two-frame walk cycle. 'H' robots are the BFS chaser:
         // they always face forward and use drawRobot, whose legs step and whose
-        // body lights alternate on the same cell-by-cell leg frame.
+        // body lights alternate on the same cell-by-cell leg frame. 'C'/'D'
+        // chargers are the reddish-brown bull: they use drawCharger, which
+        // mirrors the bull on its axis by facing direction, animates its legs
+        // on the same cell-by-cell leg frame, and reddens its eyes while
+        // actively charging.
         for (Enemy enemy : gameState.getEnemies()) {
             int ex = enemy.getCol() * TILE_SIZE;
             int ey = enemy.getRow() * TILE_SIZE + HUD_HEIGHT;
-            if (enemy.getType() == Enemy.ROBOT) {
+            if (enemy.isCharger()) {
+                drawCharger(g2d, ex, ey, enemy.getFacing(),
+                    enemy.isCharging(), enemy.getLegFrame());
+            } else if (enemy.getType() == Enemy.ROBOT) {
                 drawRobot(g2d, ex, ey, enemy.getLegFrame());
             } else {
                 boolean facingLeft = enemy.getType() == Enemy.HORIZONTAL
@@ -775,6 +782,105 @@ class GamePanel extends JPanel {
         g2d.setColor(Color.BLACK);
         g2d.fillOval(x + 24, y + 9, 2, 2);
         g2d.fillOval(x + 27, y + 9, 2, 2);
+
+        if (facingLeft) {
+            g2d.setTransform(original);
+        }
+    }
+
+    /*
+     * Draws a charger ('C'/'D') inside the tile whose top-left corner is
+     * (x, y): a darkish reddish-brown bull with an oval body and an oval
+     * head, triangular gray horns, two eyes, four rectangular brown legs with
+     * gray hooves, and a brown tail tipped with a gray tuft. The figure is
+     * always composed facing RIGHT (head and horns on the right, tail on the
+     * left), and the whole drawing is mirrored horizontally about the tile's
+     * center when it must face the other way, exactly as {@link #drawWolf}
+     * does.
+     *
+     * direction drives the mirroring along the charger's own axis: a
+     * horizontal 'C' charger flips between facing right (EAST) and facing left
+     * (WEST), while a vertical 'D' charger flips between facing right (NORTH)
+     * and facing left (SOUTH); WEST and SOUTH therefore mirror the bull, and
+     * any other value (EAST, NORTH, or NONE) keeps it facing right.
+     *
+     * charging tints the two eyes red (instead of black) while the charger is
+     * actively in its charge/return cycle. legFrame (0 or 1) selects one of
+     * two leg poses so the legs walk, advancing on every cell the charger
+     * changes just like the player, wolves, and robot.
+     */
+    private void drawCharger(Graphics2D g2d, int x, int y,
+                             GameState.Direction direction,
+                             boolean charging, int legFrame) {
+        // A horizontal 'C' charger faces left when heading WEST and a vertical
+        // 'D' charger faces left when heading SOUTH; mirror in those cases.
+        boolean facingLeft = direction == GameState.Direction.WEST
+            || direction == GameState.Direction.SOUTH;
+
+        // Mirror about the tile center for a left-facing charger; restore after.
+        AffineTransform original = g2d.getTransform();
+        if (facingLeft) {
+            double cx = x + TILE_SIZE / 2.0;
+            g2d.translate(cx, 0);
+            g2d.scale(-1, 1);
+            g2d.translate(-cx, 0);
+        }
+
+        Color brown = new Color(121, 58, 41);   // darkish reddish brown
+        Color gray = Color.GRAY;                 // horns, hooves, tail tuft
+
+        // Tail: brown base hanging off the back (left) end with a gray tuft at
+        // its tip, drawn first so the body overlaps its top.
+        g2d.setColor(brown);
+        g2d.fillRect(x + 3, y + 12, 3, 8);
+        g2d.setColor(gray);
+        g2d.fillOval(x + 2, y + 19, 4, 4);
+
+        // Body: reddish-brown oval.
+        g2d.setColor(brown);
+        g2d.fillOval(x + 5, y + 11, 20, 13);
+
+        // Legs: four short brown rectangles with gray hooves. The front pair
+        // and back pair slide in opposite directions each frame for a walk
+        // cycle, mirroring drawWolf's leg animation.
+        int shift = (legFrame == 0) ? -2 : 2;
+        int legW = 3;
+        int legH = 8;
+        int legTop = y + 22;
+        int hoofH = 2;
+        int hoofTop = legTop + legH - hoofH;
+        g2d.setColor(brown);
+        g2d.fillRect(x + 8 - shift, legTop, legW, legH);    // back-left leg
+        g2d.fillRect(x + 12 - shift, legTop, legW, legH);   // back-right leg
+        g2d.fillRect(x + 16 + shift, legTop, legW, legH);   // front-left leg
+        g2d.fillRect(x + 20 + shift, legTop, legW, legH);   // front-right leg
+        g2d.setColor(gray);
+        g2d.fillRect(x + 8 - shift, hoofTop, legW, hoofH);
+        g2d.fillRect(x + 12 - shift, hoofTop, legW, hoofH);
+        g2d.fillRect(x + 16 + shift, hoofTop, legW, hoofH);
+        g2d.fillRect(x + 20 + shift, hoofTop, legW, hoofH);
+
+        // Head: reddish-brown oval at the front (right) end, raised above the
+        // body like the wolf's head.
+        g2d.setColor(brown);
+        g2d.fillOval(x + 20, y + 6, 11, 11);
+
+        // Horns: two triangular gray horns poking up from the top of the head.
+        Polygon horn1 = new Polygon(
+            new int[]{x + 21, x + 23, x + 24},
+            new int[]{y + 8, y + 1, y + 8}, 3);
+        Polygon horn2 = new Polygon(
+            new int[]{x + 26, x + 28, x + 30},
+            new int[]{y + 8, y + 1, y + 8}, 3);
+        g2d.setColor(gray);
+        g2d.fillPolygon(horn1);
+        g2d.fillPolygon(horn2);
+
+        // Eyes: two dots near the front of the head. Black while idle, red
+        // while the charger is actively charging.
+        g2d.setColor(charging ? Color.RED : Color.BLACK);
+        g2d.fillOval(x + 23, y + 10, 2, 2);
+        g2d.fillOval(x + 27, y + 10, 2, 2);
 
         if (facingLeft) {
             g2d.setTransform(original);

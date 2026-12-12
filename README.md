@@ -5,7 +5,6 @@ A three-level, grid-based arcade maze game built in Java Swing. Navigate 15x21 m
 ## Setup
 
 To play the game, run `java Main.java`
-
 To run the 36 tests, run
 ```
 javac -cp junit-platform-console-standalone-1.14.3.jar *.java
