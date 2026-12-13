@@ -808,6 +808,13 @@ class GamePanel extends JPanel {
      * actively in its charge/return cycle. legFrame (0 or 1) selects one of
      * two leg poses so the legs walk, advancing on every cell the charger
      * changes just like the player, wolves, and robot.
+     *
+     * Finally, a red facing arrow is drawn over the charger (see
+     * {@link #drawDirectionArrow}) pointing along its true {@code direction}.
+     * This disambiguates vertical 'D' chargers, whose body only mirrors
+     * horizontally and so would otherwise look like they face EAST/WEST even
+     * while they move NORTH/SOUTH: NORTH/SOUTH/EAST/WEST now each show a
+     * matching up/down/right/left arrow.
      */
     private void drawCharger(Graphics2D g2d, int x, int y,
                              GameState.Direction direction,
@@ -829,12 +836,20 @@ class GamePanel extends JPanel {
         Color brown = new Color(121, 58, 41);   // darkish reddish brown
         Color gray = Color.GRAY;                 // horns, hooves, tail tuft
 
-        // Tail: brown base hanging off the back (left) end with a gray tuft at
-        // its tip, drawn first so the body overlaps its top.
+        // Tail: a curvy brown strand arcing out of the body's back (left) end.
+        // It is drawn as a thick round-capped quad curve whose base starts
+        // inside the body oval, so it joins the behind cleanly with no gap,
+        // then sweeps down and out before ending in a gray tuft.
+        Stroke oldTailStroke = g2d.getStroke();
         g2d.setColor(brown);
-        g2d.fillRect(x + 3, y + 12, 3, 8);
+        g2d.setStroke(new BasicStroke(3.0f,
+            BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+        g2d.draw(new java.awt.geom.QuadCurve2D.Float(
+            x + 9, y + 13, x - 1, y + 17, x + 2, y + 24));
+        g2d.setStroke(oldTailStroke);
+        // Gray tuft at the tail's end
         g2d.setColor(gray);
-        g2d.fillOval(x + 2, y + 19, 4, 4);
+        g2d.fillOval(x - 1, y + 22, 5, 5);
 
         // Body: reddish-brown oval.
         g2d.setColor(brown);
@@ -885,6 +900,83 @@ class GamePanel extends JPanel {
         if (facingLeft) {
             g2d.setTransform(original);
         }
+
+        // Red facing arrow, drawn in screen space AFTER any body mirror has
+        // been undone, so the arrow always points the charger's true direction
+        // (NORTH up, SOUTH down, EAST right, WEST left). This is what makes a
+        // vertical 'D' charger - whose body still mirrors horizontally on its
+        // NORTH/SOUTH axis - tellable apart: its arrow points up or down
+        // instead of reading as a left/right-facing animal.
+        drawDirectionArrow(g2d, x, y, direction);
+    }
+
+    /*
+     * Draws a small red arrow at the center of the tile whose top-left corner
+     * is (x, y), pointing in the given facing direction: NORTH points up,
+     * SOUTH down, EAST right, and WEST left. NONE (and any other value) draws
+     * nothing. The arrow is intentionally drawn in plain screen coordinates,
+     * independent of any Graphics2D mirror transform active when it is called,
+     * so it reliably indicates the entity's true direction.
+     */
+    private void drawDirectionArrow(Graphics2D g2d, int x, int y,
+                                    GameState.Direction direction) {
+        if (direction == GameState.Direction.NONE) {
+            return;
+        }
+
+        int cx = x + TILE_SIZE / 2;
+        int cy = y + TILE_SIZE / 2;
+        int half = 7;   // shaft half-length from the center
+        int head = 5;   // arrowhead half-width and length
+        Color oldColor = g2d.getColor();
+        Stroke oldStroke = g2d.getStroke();
+        g2d.setColor(Color.RED);
+        g2d.setStroke(new BasicStroke(2.5f,
+            BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+
+        switch (direction) {
+            case NORTH: {
+                int tipY = cy - half;
+                g2d.drawLine(cx, cy + half, cx, tipY);
+                Polygon headPoly = new Polygon(
+                    new int[]{cx - head, cx + head, cx},
+                    new int[]{tipY + head, tipY + head, tipY - 1}, 3);
+                g2d.fillPolygon(headPoly);
+                break;
+            }
+            case SOUTH: {
+                int tipY = cy + half;
+                g2d.drawLine(cx, cy - half, cx, tipY);
+                Polygon headPoly = new Polygon(
+                    new int[]{cx - head, cx + head, cx},
+                    new int[]{tipY - head, tipY - head, tipY + 1}, 3);
+                g2d.fillPolygon(headPoly);
+                break;
+            }
+            case WEST: {
+                int tipX = cx - half;
+                g2d.drawLine(cx + half, cy, tipX, cy);
+                Polygon headPoly = new Polygon(
+                    new int[]{tipX + head, tipX + head, tipX - 1},
+                    new int[]{cy - head, cy + head, cy}, 3);
+                g2d.fillPolygon(headPoly);
+                break;
+            }
+            case EAST: {
+                int tipX = cx + half;
+                g2d.drawLine(cx - half, cy, tipX, cy);
+                Polygon headPoly = new Polygon(
+                    new int[]{tipX - head, tipX - head, tipX + 1},
+                    new int[]{cy - head, cy + head, cy}, 3);
+                g2d.fillPolygon(headPoly);
+                break;
+            }
+            default:
+                break;
+        }
+
+        g2d.setStroke(oldStroke);
+        g2d.setColor(oldColor);
     }
 
     /*

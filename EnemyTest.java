@@ -258,4 +258,23 @@ public class EnemyTest {
         assertEquals(1, gs.getPlayerRow());
         assertEquals(1, gs.getPlayerCol());
     }
+
+    // Prevent same cell passes through enemies
+    @Test
+    void sameCell() {
+        String[] map = {
+            "######",
+            "#PX..#",
+            "######"
+        };
+        Board bd = new Board(map);
+        GameState gs = new GameState(1, 1);
+        assertEquals(3, gs.getLives());
+        gs.loadNextLevel(bd, 1);
+        gs.setDirection((GameState.Direction.EAST));
+        gs.move(bd);
+        assertEquals(2, gs.getLives());
+        assertEquals(1, gs.getPlayerCol());
+        assertEquals(1, gs.getPlayerRow());
+    }
 }

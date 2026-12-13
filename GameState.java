@@ -458,6 +458,26 @@ public class GameState {
                     }
                 }
             }
+
+            // Catch the positional case that the per-enemy loop above can
+            // miss: an enemy that did not move this tick (a patroller
+            // between its interval steps, or a robot between its chase
+            // steps) can already occupy the cell the player just moved
+            // onto. Sharing the player's cell after a tick is a catch
+            // regardless of who moved, so scan every enemy once here. The
+            // scan is skipped when this tick already resolved a collision
+            // (handleCollision set freezeTicks) and, because it lives in
+            // the non-frozen branch, is also skipped during the 7-tick
+            // post-collision invulnerability window.
+            if (freezeTicks == 0) {
+                for (Enemy enemy : enemies) {
+                    if (enemy.getRow() == playerRow
+                            && enemy.getCol() == playerCol) {
+                        handleCollision();
+                        break;
+                    }
+                }
+            }
         }
 
         return playerMoved;
